@@ -21,6 +21,8 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
     await page.getByLabel("Note /20").fill(grade);
     await page.getByLabel("Coefficient").fill(coef);
     await page.getByRole("button", { name: "Enregistrer" }).click();
+    // Wait for the saved row before typing the next one.
+    await page.getByText(label, { exact: true }).waitFor({ timeout: 3000 }).catch(() => fail(`${name}: row ${label} not saved`));
   };
   await add("Maths", "Partiel", "12,5", "1");
   await add("Maths", "Final", "15", "2");
@@ -34,6 +36,41 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.getByRole("button", { name: "Enregistrer" }).click();
   if (!(await page.getByText("La note doit être comprise entre 0 et 20.").isVisible())) fail(`${name}: no grade error`);
   await page.screenshot({ path: `${OUT}/${name}-grades.png`, fullPage: true });
+
+  // ---- Auriga import (synthetic export, invented grades)
+  const csvPath = new URL("./fixtures/auriga-synthetic.csv", import.meta.url).pathname;
+  await page.goto(`${BASE}/import/`);
+  await page.locator('input[type="file"]').setInputFiles(csvPath);
+  await page.getByText("22 évaluations").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: detection`));
+  await page.getByRole("button", { name: "PC", exact: true }).click();
+  await page.getByText("nouvelles évaluations").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: summary`));
+  const otherTrack = await page.getByText("Autre parcours", { exact: true }).count();
+  if (otherTrack !== 2) fail(`${name}: expected 2 other-track rows, got ${otherTrack}`);
+  if (await page.getByText("À vérifier", { exact: true }).count()) fail(`${name}: unexpected unknown rows`);
+  await page.screenshot({ path: `${OUT}/${name}-import-preview.png`, fullPage: true });
+  await page.getByRole("button", { name: "Valider l'import" }).click();
+  await page.getByText("Import terminé : 22 ajoutée(s)").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: import result`));
+
+  // UE averages, hand-computed (see packages/engine/test/plan.test.ts):
+  // Agir 11 · Concevoir 119,1/11 = 10,83 · Piloter 37/3 = 12,33 · Produire 61/6 = 10,17
+  await page.goto(`${BASE}/`);
+  for (const [ue, v] of [["Agir S1", "11"], ["Concevoir S1", "10,83"], ["Piloter S1", "12,33"], ["Produire S1", "10,17"]]) {
+    const txt = await page.getByRole("region", { name: ue }).locator("header").innerText().catch(() => "");
+    if (!txt.includes(v)) fail(`${name}: ${ue} expected ${v}, got ${JSON.stringify(txt)}`);
+  }
+  if (!(await page.getByText("Non calculable").isVisible())) fail(`${name}: semester average should be unavailable`);
+  await page.getByLabel("Afficher une estimation pondérée par les ECTS").check();
+  // (11×2 + (119,1/11)×12 + (37/3)×3 + (61/6)×11) / 28 = 10,741… → "10,74"
+  await page.getByText("10,74").waitFor({ timeout: 2000 }).catch(() => fail(`${name}: ECTS estimate`));
+  await page.screenshot({ path: `${OUT}/${name}-dashboard-ue.png`, fullPage: true });
+
+  // Re-import of the same file: nothing new, no duplicate.
+  await page.goto(`${BASE}/import/`);
+  await page.locator('input[type="file"]').setInputFiles(csvPath);
+  await page.getByText("inchangées").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: reimport summary`));
+  if (await page.getByText("nouvelles évaluations").count()) fail(`${name}: reimport created new rows`);
+  await page.getByRole("button", { name: "Valider l'import" }).click();
+  await page.getByText("Import terminé : 0 ajoutée(s), 0 mise(s) à jour").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: reimport result`));
 
   // dashboard + language switch
   await page.goto(`${BASE}/`);
@@ -53,7 +90,7 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.goto(`${BASE}/settings/`);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Export a backup/ }).click()]);
   const json = JSON.parse(await (await dl.createReadStream()).toArray().then((b) => Buffer.concat(b).toString()));
-  if (json.format !== "epigrades-backup" || json.assessments.length !== 2) fail(`${name}: backup content`);
+  if (json.format !== "epigrades-backup" || json.assessments.length !== 24 || json.schemaVersion !== 2) fail(`${name}: backup content`);
 
   // wipe
   await page.getByRole("button", { name: "Erase everything" }).first().click();

@@ -20,6 +20,11 @@ export const storedAssessmentSchema = z.object({
   provenance: provenanceSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Added in schema v2 (absent from v1 data, defaulted to null):
+  /** Semester code ("S01"), null for legacy free-text entries. */
+  semester: z.string().max(20).nullable().default(null),
+  /** How subjectId was set: from a recognised code, by the student, or not at all. */
+  mapping: z.enum(["auto", "user"]).nullable().default(null),
 });
 export type StoredAssessment = z.infer<typeof storedAssessmentSchema>;
 
@@ -68,11 +73,15 @@ export type StoredScenario = z.infer<typeof scenarioSchema>;
 export const metaSchema = z.object({ key: z.string(), value: z.unknown() });
 
 export const BACKUP_FORMAT = "epigrades-backup";
-export const BACKUP_SCHEMA_VERSION = 1;
+/**
+ * v1: 2026-11-27 first version. v2: assessments gain `semester` and `mapping`.
+ * Older backups are accepted and upgraded on restore.
+ */
+export const BACKUP_SCHEMA_VERSION = 2;
 
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
-  schemaVersion: z.literal(BACKUP_SCHEMA_VERSION),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.string(),
   assessments: z.array(storedAssessmentSchema).max(5000),
   gradeEvents: z.array(gradeEventSchema).max(50000),
@@ -82,3 +91,6 @@ export const backupSchema = z.object({
   meta: z.array(metaSchema).max(100),
 });
 export type Backup = z.infer<typeof backupSchema>;
+export type BackupInput = z.input<typeof backupSchema>;
+
+export const importRowChoiceSchema = z.object({ subjectId: z.string().nullable(), take: z.boolean() });

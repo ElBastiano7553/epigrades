@@ -44,7 +44,17 @@ export interface CurriculumSubject {
   codePatterns: string[];
   /** Coefficient of the subject inside its UE. `null` when unknown. */
   coefficient: Sourced<number | null>;
-  subdomain?: string;
+  /** Status of the code patterns: observed in a real export, or none known yet. */
+  codeStatus?: "observed" | "unknown";
+  domain?: string | null;
+  subdomain?: string | null;
+  /**
+   * Value of the "Note seuil" column. Its meaning is NOT documented in the
+   * maquettes: it is shown to the student but never used in any computation.
+   */
+  threshold?: Sourced<number | null>;
+  /** "common" when the row has no colour, otherwise the track colour. */
+  scope?: "common" | Track;
 }
 
 /** A teaching unit (UE) as defined by a curriculum. */
@@ -54,6 +64,9 @@ export interface CurriculumUE {
   name: string;
   /** ECTS credits. Never used as a weight unless a policy says so explicitly. */
   ects?: Sourced<number | null>;
+  /** "RESSOURCE" or "SAÉ" as printed in the maquette. */
+  type?: string;
+  scope?: "common" | Track;
   /** Official weight of the UE in the semester average. `null` when unknown. */
   weight: Sourced<number | null>;
   subjects: CurriculumSubject[];

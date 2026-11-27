@@ -9,7 +9,8 @@ Source of truth for academic logic in EpiGrades. Reusable for future semesters.
 
 ## Where things live
 - Engine: `packages/engine/src` (pure TS; no React/DOM/storage/network).
-- Curricula: `data/curricula/<promo>-<semester>-<track>@<version>.json` (immutable once published; fix = new version).
+- Curricula: `packages/engine/src/curricula/<promo>-<semester>.ts`, one source per semester, rows tagged common/PC/PA (green = PC, pink = PA). `buildCurriculum(src, track)` gives each configuration. Fix = bump `version`.
+- Codes: `docs/dictionnaire-codes.md`. Academic summary: `docs/maquettes.md`.
 - Rule registry: `docs/registre-regles.md` (C confirmed / E extracted / H hypothesis / V to validate).
 
 ## Non-negotiable rules
@@ -26,6 +27,12 @@ Source of truth for academic logic in EpiGrades. Reusable for future semesters.
 3. Add codePatterns so 100 % of rows of an (anonymised) export map, or are listed as unmapped.
 4. Add hand-computed tests (expected values derived in comments) under `packages/engine/test`.
 5. `pnpm test && pnpm typecheck`.
+
+## Known facts (2026-11-27)
+- ECTS total 30 per configuration. UE weights in the semester: undocumented → no official semester average.
+- "Note seuil": meaning undocumented → displayed only.
+- UE average by ECUE coefficients: standard reading, status assumption → UE calculator flagged unreliable (`isReliable`).
+- Empty CSV grade = not available (confirmed). Auriga coefs weight assessments inside an ECUE.
 
 ## Test procedure
 - Each formula has at least one test whose expected value is computed by hand in a comment.

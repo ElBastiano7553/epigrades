@@ -30,7 +30,7 @@ describe("manual entry", () => {
   });
 
   it("marks edits of imported grades as corrections", async () => {
-    await db.assessments.put({ ...base, id: "2627_X_S01_A_EXA", examType: "", provenance: "auriga_csv", createdAt: "t", updatedAt: "t" });
+    await db.assessments.put({ ...base, id: "2627_X_S01_A_EXA", examType: "", provenance: "auriga_csv", createdAt: "t", updatedAt: "t", semester: null, mapping: null });
     const a = await saveManual(db, { ...base, id: "2627_X_S01_A_EXA", grade: 15 });
     expect(a.provenance).toBe("correction");
   });

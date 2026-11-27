@@ -1,17 +1,22 @@
 # Registre des règles académiques
 
-Légende : **C** confirmé officiellement · **E** extrait d'une maquette (page) · **H** hypothèse · **V** à valider.
+Mis à jour le 2026-11-27 après lecture des deux maquettes et d'un export Auriga réel.
+Légende : **C** confirmé · **E** extrait d'une maquette · **H** hypothèse · **V** à valider.
+Le code reprend ces statuts dans `packages/engine/src/curricula/rules.ts`.
 
-| # | Règle / information | Statut | Source | Remarque |
+| # | Règle / information | Statut | Source | Utilisation dans EpiGrades |
 |---|---|---|---|---|
-| R1 | Moyenne matière = Σ(note × coef évaluation) / Σ(coef) | H | Brief | Formule standard ; à confirmer avec le règlement des études |
-| R2 | Moyenne UE = moyenne des matières pondérée par les coefficients de la maquette | H | Brief | Coefficients à extraire des maquettes |
-| R3 | Moyenne semestrielle pondérée selon règles officielles | V | — | Poids des UE inconnus tant que les maquettes ne sont pas lues |
-| R4 | Les ECTS ne sont pas des coefficients | C | Brief (consigne) | Politique `ects` disponible uniquement comme hypothèse affichée |
-| R5 | Une note absente ≠ 0 | C | Brief (consigne) | |
-| R6 | Traitement d'une absence (ABI/ABJ) | V | — | Exclue du calcul avec avertissement en attendant |
-| R7 | Seuils de validation (UE ≥ 10 ? note éliminatoire ? compensation ?) | V | — | À extraire des maquettes (couleurs/légendes) et du règlement |
-| R8 | Structure des codes Auriga : `AAAA_I_INF_FISE_Sxx_…` | H | Exemples du brief | Le parcours PC/PA n'apparaît pas toujours (`…_PR_CAML_EXF`) |
-| R9 | Signification de CN, DP, OBM, PR, CAML, DMA, EXA, EXF | V | — | À rapprocher des maquettes |
-| R10 | Maquettes S1 PC, S1 PA, S2 PC, S2 PA | V | Epure_Maquette_S01_2026.pdf, Epure_Maquette_S02_2027-1(1).pdf | **Fichiers non reçus au 2026-11-27** |
-| R11 | Structure du CSV Auriga (3 lignes spéciales, en-tête `Épreuve;Type d'examen;Note;Coef`) | H | Brief | Parseur tolérant ; à valider sur export.csv réel |
+| R1 | Vert = « Programme spécifique PC », rose = « Programme spécifique PA », sans couleur = commun | C | Légende des deux maquettes, confirmée par Romain | 4 configurations distinctes S1/S2 × PC/PA |
+| R2 | UE, type, ECTS, domaines, sous-domaines, ECUE, coefficients, notes seuils | E | Maquettes p. 1 (double transcription indépendante identique) | Dictionnaire `packages/engine/src/curricula/` |
+| R3 | Chaque configuration totalise 30 ECTS | E | Somme des ECTS | Test automatique |
+| R4 | Moyenne d'une ECUE = Σ(note × coef Auriga) / Σ(coef Auriga) sur les évaluations notées | H | Lecture standard ; les coefs Auriga d'une ECUE complète totalisent 100 | Calcul affiché |
+| R5 | Moyenne d'une UE = Σ(moyenne ECUE × coefficient maquette) / Σ(coefficients) | H | Colonne « Coefficients » des maquettes ; la formule n'est pas écrite | Calcul affiché avec la mention « formule non écrite explicitement » ; calculateur UE marqué non fiable |
+| R6 | Poids des UE dans la moyenne du semestre | V | Rien dans les maquettes | **Aucune moyenne officielle affichée.** Estimation pondérée par les ECTS seulement sur demande, étiquetée « hypothèse » |
+| R7 | Les ECTS ne sont pas des coefficients | C | Consigne de Romain | Voir R6 |
+| R8 | Signification de la « Note seuil » (S1 : 1 partout ; S2 : 5, 7 ou 8 ; vide pour les SAÉ) | V | Colonne présente, aucune légende | Valeur affichée avec une infobulle « non documentée », jamais utilisée dans un calcul |
+| R9 | Note vide dans le CSV = note non disponible, jamais 0 | C | Romain | Statut « en attente » |
+| R10 | Absence (ABI/ABJ…) | V | Aucune occurrence observée | Valeur non numérique conservée brute, traitée comme non disponible |
+| R11 | Coefficient Auriga = poids de l'évaluation dans son ECUE (et non coefficient de l'ECUE) | C | Romain ; cohérent avec les totaux de 100 | Séparation stricte dans le modèle |
+| R12 | Les coefs Auriga d'une ECUE totalisent 100 quand toutes ses évaluations sont listées | H | Observé : DP, OBM, TAA, CAML, PET, SEM, GDG, MDT. Incomplet : ACF 30, OAC 45, MECA 40, NUM 90, ADP 10 | Non utilisé pour calculer ; piste pour signaler des évaluations absentes de l'export |
+| R13 | L'export d'un étudiant contient aussi des codes de l'autre parcours (ex. `CN_PA_SEM` dans un export avec codes PC) | E | export.csv réel | Lignes stockées mais non rattachées, l'étudiant peut les rattacher |
+| R14 | Validation d'UE, compensation, rattrapages | V | Rien dans les maquettes | Non implémenté |

@@ -1,4 +1,4 @@
-import type { AssessmentStatus } from "@epigrades/engine";
+import type { AssessmentStatus, ImportPlan } from "@epigrades/engine";
 import type { EpiGradesDB } from "./db";
 import {
   BACKUP_FORMAT,
@@ -14,6 +14,8 @@ const now = () => new Date().toISOString();
 export interface ManualEntry {
   id?: string;
   curriculum: string | null;
+  /** Semester code when attached to a maquette ECUE, else null (free-text subject). */
+  semester?: string | null;
   subjectId: string | null;
   label: string;
   examType?: string;
@@ -61,6 +63,8 @@ export async function saveManual(db: EpiGradesDB, entry: ManualEntry): Promise<S
       provenance,
       createdAt: existing?.createdAt ?? t,
       updatedAt: t,
+      semester: entry.semester ?? null,
+      mapping: !entry.semester ? null : existing && existing.subjectId === entry.subjectId ? existing.mapping : "user",
     };
     await db.assessments.put(next);
     const before = existing ? snap(existing) : null;
@@ -118,6 +122,7 @@ export type RestoreResult = { ok: true; counts: Record<string, number> } | { ok:
  * nothing is written if validation fails.
  */
 export async function restoreBackup(db: EpiGradesDB, input: unknown): Promise<RestoreResult> {
+  // v1 backups (no semester/mapping) are upgraded by the schema defaults.
   const parsed = backupSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "invalid backup" };
   const b = parsed.data;
@@ -137,4 +142,106 @@ export async function restoreBackup(db: EpiGradesDB, input: unknown): Promise<Re
 export async function wipeAll(db: EpiGradesDB): Promise<void> {
   db.close();
   await db.delete();
+}
+
+// ---------------------------------------------------------------- track
+
+export type TrackChoice = "PC" | "PA";
+const trackKey = (semester: string) => `track:${semester}`;
+
+export async function getTrack(db: EpiGradesDB, semester: string): Promise<TrackChoice | null> {
+  const v = (await db.meta.get(trackKey(semester)))?.value;
+  return v === "PC" || v === "PA" ? v : null;
+}
+
+export async function setTrack(db: EpiGradesDB, semester: string, track: TrackChoice): Promise<void> {
+  await db.meta.put({ key: trackKey(semester), value: track });
+}
+
+// ---------------------------------------------------------------- Auriga import
+
+
+export interface RowChoice {
+  /** ECUE id chosen by the student (or kept from the suggestion), null = not attached. */
+  subjectId: string | null;
+  /** For changed grades and conflicts: apply the imported value? */
+  take: boolean;
+}
+
+export interface FileInfo {
+  name: string;
+  sha256: string;
+}
+
+export interface ImportSummary {
+  importId: string;
+  created: number;
+  updated: number;
+  remapped: number;
+  keptManual: number;
+  unchanged: number;
+}
+
+/**
+ * Applies a plan validated by the student, in one transaction.
+ * - never deletes anything (assessments missing from the new export are kept);
+ * - never overwrites a manual/corrected grade unless the student ticked it;
+ * - journals every grade change with the import id.
+ */
+export async function applyImport(
+  db: EpiGradesDB,
+  plan: ImportPlan,
+  choices: Record<string, RowChoice>,
+  file: FileInfo,
+): Promise<ImportSummary> {
+  const importId = crypto.randomUUID();
+  const kinds = new Map(plan.diff.changes.map((c) => [c.id, c.kind]));
+  const summary: ImportSummary = { importId, created: 0, updated: 0, remapped: 0, keptManual: 0, unchanged: 0 };
+
+  await db.transaction("rw", [db.assessments, db.gradeEvents, db.imports, db.meta], async () => {
+    const t = now();
+    for (const row of plan.rows) {
+      const choice = choices[row.id] ?? { subjectId: row.suggestedSubjectId, take: true };
+      const mapping: StoredAssessment["mapping"] =
+        choice.subjectId === null ? null : choice.subjectId === row.suggestedSubjectId ? "auto" : "user";
+      const existing = await db.assessments.get(row.id);
+      const incoming = { grade: row.grade, coefficient: row.coefficient, status: row.status };
+      const label = row.id.split("_").slice(5).join("_") || row.id;
+
+      if (!existing) {
+        await db.assessments.add({
+          id: row.id, curriculum: plan.curriculumRef, semester: plan.semester, subjectId: choice.subjectId, mapping,
+          label, examType: row.examType, ...incoming, provenance: "auriga_csv", createdAt: t, updatedAt: t,
+        });
+        await db.gradeEvents.add({ assessmentId: row.id, kind: "created", before: null, after: incoming, provenance: "auriga_csv", importId, at: t });
+        summary.created++;
+        continue;
+      }
+
+      const kind = kinds.get(row.id);
+      const mappingChanged = existing.subjectId !== choice.subjectId || existing.curriculum !== plan.curriculumRef;
+      const base = { curriculum: plan.curriculumRef, semester: plan.semester, subjectId: choice.subjectId, mapping, examType: row.examType || existing.examType };
+
+      const valueChange = kind === "grade_published" || kind === "grade_changed" || kind === "coefficient_changed" || kind === "conflict_manual";
+      if (valueChange && choice.take) {
+        await db.assessments.put({ ...existing, ...base, ...incoming, provenance: "auriga_csv", updatedAt: t });
+        const ev = kind === "grade_published" ? "grade_set" : kind === "coefficient_changed" ? "coefficient_changed" : "grade_changed";
+        await db.gradeEvents.add({ assessmentId: row.id, kind: ev, before: snap(existing), after: incoming, provenance: "auriga_csv", importId, at: t });
+        summary.updated++;
+      } else {
+        if (kind === "conflict_manual") summary.keptManual++;
+        else summary.unchanged++;
+        if (mappingChanged) {
+          await db.assessments.put({ ...existing, ...base, updatedAt: t });
+          summary.remapped++;
+        }
+      }
+    }
+    await db.imports.add({
+      id: importId, source: "auriga_csv", fileName: file.name.slice(0, 300), sha256: file.sha256, at: t,
+      counts: { ...plan.diff.counts, rows: plan.rows.length },
+    });
+    await db.meta.put({ key: `track:${plan.semester}`, value: plan.track });
+  });
+  return summary;
 }

@@ -1,5 +1,6 @@
 import { computeSubject, type Assessment, type CurriculumSubject } from "@epigrades/engine";
 import type { StoredAssessment } from "@/storage/schema";
+import { subjectLabel } from "./curriculum";
 
 /**
  * Until curricula are loaded, subjects are the free-text names typed by the student.
@@ -7,6 +8,8 @@ import type { StoredAssessment } from "@/storage/schema";
  */
 export interface SubjectSummary {
   subjectId: string;
+  /** Maquette label when subjectId is an ECUE id, otherwise the free text. */
+  label: string;
   value: number | null;
   pendingCount: number;
   issues: number;
@@ -25,6 +28,6 @@ export function summariseBySubject(list: readonly StoredAssessment[]): SubjectSu
       const subject: CurriculumSubject = { id: subjectId, name: subjectId, codePatterns: [], coefficient: { value: null, status: "needs_validation" } };
       const engineItems: Assessment[] = items.map((a) => ({ id: a.id, subjectId, coefficient: a.coefficient, status: a.status, grade: a.grade }));
       const r = computeSubject(subject, engineItems);
-      return { subjectId, value: r.value, pendingCount: r.pendingCount, issues: r.issues.length, assessments: items };
+      return { subjectId, label: subjectLabel(subjectId) || subjectId, value: r.value, pendingCount: r.pendingCount, issues: r.issues.length, assessments: items };
     });
 }

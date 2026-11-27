@@ -20,5 +20,18 @@ export class EpiGradesDB extends Dexie {
       scenarios: "id",
       meta: "key",
     });
+    // v2 (2026-11-27): semester + mapping on assessments. Existing rows keep all
+    // their data; the new fields are null (legacy free-text subjects).
+    this.version(2)
+      .stores({ assessments: "id, curriculum, subjectId, semester, updatedAt" })
+      .upgrade((tx) =>
+        tx
+          .table("assessments")
+          .toCollection()
+          .modify((a: Record<string, unknown>) => {
+            if (a.semester === undefined) a.semester = null;
+            if (a.mapping === undefined) a.mapping = null;
+          }),
+      );
   }
 }

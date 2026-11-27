@@ -1,0 +1,41 @@
+{
+  "format": "epigrades-backup",
+  "schemaVersion": 1,
+  "exportedAt": "2026-11-27T18:00:00.000Z",
+  "assessments": [
+    {
+      "id": "manual:7d3f0c1e-0000-4000-8000-000000000001",
+      "curriculum": null,
+      "subjectId": "Maths",
+      "label": "Partiel",
+      "examType": "",
+      "coefficient": 1,
+      "status": "graded",
+      "grade": 12.5,
+      "provenance": "manual",
+      "createdAt": "2026-11-27T17:50:00.000Z",
+      "updatedAt": "2026-11-27T17:50:00.000Z"
+    },
+    {
+      "id": "manual:7d3f0c1e-0000-4000-8000-000000000002",
+      "curriculum": null,
+      "subjectId": "Maths",
+      "label": "Final",
+      "examType": "",
+      "coefficient": 2,
+      "status": "graded",
+      "grade": 15,
+      "provenance": "manual",
+      "createdAt": "2026-11-27T17:51:00.000Z",
+      "updatedAt": "2026-11-27T17:51:00.000Z"
+    }
+  ],
+  "gradeEvents": [
+    { "seq": 1, "assessmentId": "manual:7d3f0c1e-0000-4000-8000-000000000001", "kind": "created", "before": null, "after": { "grade": 12.5, "coefficient": 1, "status": "graded" }, "provenance": "manual", "importId": null, "at": "2026-11-27T17:50:00.000Z" },
+    { "seq": 2, "assessmentId": "manual:7d3f0c1e-0000-4000-8000-000000000002", "kind": "created", "before": null, "after": { "grade": 15, "coefficient": 2, "status": "graded" }, "provenance": "manual", "importId": null, "at": "2026-11-27T17:51:00.000Z" }
+  ],
+  "imports": [],
+  "goals": [],
+  "scenarios": [],
+  "meta": []
+}

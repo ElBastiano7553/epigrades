@@ -6,3 +6,6 @@ export * from "./scenario";
 export * from "./codes";
 export * from "./import/auriga-csv";
 export * from "./import/reimport";
+export * from "./curricula/index";
+export * from "./curricula/rules";
+export * from "./import/plan";

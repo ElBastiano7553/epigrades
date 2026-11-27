@@ -4,14 +4,13 @@
 
 Outil web de suivi académique pour notre promotion EPITA : import des notes Auriga, moyennes par matière / UE / semestre, calcul des notes nécessaires, simulateur, historique et objectifs. Tout est calculé et stocké **localement** dans le navigateur (IndexedDB). Aucun compte, aucun relevé envoyé à un serveur.
 
-> État : Phase 0 (audit) terminée sans les fichiers sources ; moteur de calcul générique en place et testé. Les maquettes officielles ne sont pas encore intégrées.
+> État (2026-11-27) : maquettes S1/S2 PC/PA intégrées, import Auriga opérationnel, moyennes d'ECUE et d'UE. La moyenne du semestre n'est pas calculée tant que la pondération officielle des UE n'est pas connue.
 
 ## Structure
 
 ```
-packages/engine   Moteur pur TypeScript (moyennes, calcul inverse, scénarios, parseur CSV Auriga, diff de réimport)
-apps/web          Application Next.js (à venir, Phase 4)
-data/curricula    Maquettes versionnées S1/S2 × PC/PA (à venir, Phase 1)
+packages/engine   Moteur pur TypeScript : maquettes (src/curricula), moyennes, calcul inverse, scénarios, import Auriga
+apps/web          Application Next.js en export statique (tableau de bord, Mes notes, Import, Paramètres)
 docs/             Documentation technique et académique
 ```
 
@@ -23,7 +22,7 @@ pnpm test        # tests de tous les paquets
 pnpm typecheck
 ```
 
-Voir `ROADMAP.md`, `docs/architecture.md`, `docs/registre-regles.md`.
+Documentation : `docs/maquettes.md`, `docs/registre-regles.md`, `docs/dictionnaire-codes.md`, `docs/import.md`, `docs/architecture.md`, `docs/data-model.md`, `ROADMAP.md`.
 
 ## Lancer le site en local
 
