@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+coverage/
+*.log
+.env*
+!.env.example
+# Real student exports must never be committed
+private/
+**/export*.csv
