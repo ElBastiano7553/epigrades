@@ -16,7 +16,7 @@
 | Styles | Tailwind CSS | 4.3 | |
 | Graphiques | Recharts | 3.11 | |
 | IndexedDB | Dexie | 4.4 | Migrations de schéma versionnées, requêtes indexées ; `idb` (8.0) en alternative plus légère |
-| i18n | next-intl | 4.16 | Compatible export statique, formats Intl par langue |
+| i18n | Module maison typé (`apps/web/src/i18n`) | — | next-intl écarté (2026-11-27) : avec l'export statique il impose un segment `[locale]` ; un dictionnaire typé FR/EN + `Intl` suffit, sans dépendance, et un test vérifie la parité des clés |
 | Validation | Zod | 4.6 | Validation des imports JSON et des maquettes |
 | PDF | pdfjs-dist | 6.5 | Phase 7, chargé à la demande |
 | OCR | tesseract.js | 7.0 | Phase 7, chargé à la demande, modèles servis depuis notre propre domaine (pas de CDN tiers) |

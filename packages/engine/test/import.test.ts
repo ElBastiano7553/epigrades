@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffImport, matchSubject, parseAurigaCsv, parseCode, parseFrenchNumber } from "../src/index.js";
+import { diffImport, matchSubject, parseAurigaCsv, parseCode, parseFrenchNumber } from "../src/index";
 
 // SYNTHETIC export written from the structure described in the brief.
 // To be replaced by an anonymised fixture derived from the real export.csv.

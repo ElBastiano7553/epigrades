@@ -11,8 +11,8 @@ import {
   weightedMean,
   type Assessment,
   type CurriculumSubject,
-} from "../src/index.js";
-import { fictional, sample } from "./fixtures.js";
+} from "../src/index";
+import { fictional, sample } from "./fixtures";
 
 const [U1, U2] = fictional.ues as [(typeof fictional.ues)[0], (typeof fictional.ues)[0]];
 const [A, B] = U1.subjects as [CurriculumSubject, CurriculumSubject];

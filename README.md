@@ -24,3 +24,12 @@ pnpm typecheck
 ```
 
 Voir `ROADMAP.md`, `docs/architecture.md`, `docs/registre-regles.md`.
+
+## Lancer le site en local
+
+```
+pnpm install
+pnpm build                                   # génère apps/web/out (site statique)
+cd apps/web/out && python3 -m http.server 4173
+pnpm smoke                                   # test navigateur (nécessite Playwright)
+```

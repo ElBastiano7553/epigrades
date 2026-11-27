@@ -1,4 +1,4 @@
-import { weightedMean, type WeightedItem } from "./mean.js";
+import { weightedMean, type WeightedItem } from "./mean";
 import {
   GRADE_MAX,
   GRADE_MIN,
@@ -8,7 +8,7 @@ import {
   type CurriculumUE,
   type Issue,
   type RuleStatus,
-} from "./types.js";
+} from "./types";
 
 /**
  * Optional hypothetical grade for an assessment that has no real grade yet

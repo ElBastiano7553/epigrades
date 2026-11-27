@@ -1,4 +1,4 @@
-import type { Assessment } from "./types.js";
+import type { Assessment } from "./types";
 
 /**
  * A fictional scenario: hypothetical grades layered on top of the real data.

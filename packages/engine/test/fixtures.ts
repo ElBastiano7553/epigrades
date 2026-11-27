@@ -2,7 +2,7 @@
  * FICTIONAL curriculum used only for tests. It does NOT reflect any EPITA
  * maquette. Expected values in the tests are computed by hand in comments.
  */
-import type { Assessment, Curriculum } from "../src/index.js";
+import type { Assessment, Curriculum } from "../src/index";
 
 export const fictional: Curriculum = {
   id: "test-S01-PC",

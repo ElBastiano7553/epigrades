@@ -11,9 +11,9 @@
 | P2-2 | Règles de validation UE (seuils, compensation) | Math | ⏳ | P0 | P0-2 | | règlement |
 | P3-1 | Parseur CSV Auriga | Import | ✅ (synthétique) | P0 | — | tests | valider sur vrai CSV |
 | P3-2 | Diff de réimport | Import | ✅ | P0 | — | tests | |
-| P4-1 | App Next.js, i18n, stockage Dexie, export/import JSON | Frontend | ⏳ | P0 | P2-1 | Vitest + Playwright | |
+| P4-1 | App Next.js, i18n, stockage Dexie, export/import JSON | Frontend | ✅ | P0 | P2-1 | Vitest + Playwright | |
 | P4-2 | Design system clair | UI/UX | ⏳ | P1 | — | | |
-| P4-3 | Dashboard, notes, saisie manuelle | Frontend | ⏳ | P0 | P4-1 | | |
+| P4-3 | Dashboard, notes, saisie manuelle | Frontend | 🟡 saisie + moyennes matière ; UE/semestre après maquettes | P0 | P4-1 | 13 tests Vitest + smoke Playwright desktop/mobile | maquettes |
 | P5 | Calculateur, « Sauver mon UE », simulateur | Frontend | ⏳ | P0 | P4 | | |
 | P6 | Historique, objectifs, comparaison S1/S2 | Frontend | ⏳ | P1 | P4 | | |
 | P7 | Import PDF (pdf.js) et OCR local (tesseract.js) | Import | ⏳ | P2 | P3 | | |

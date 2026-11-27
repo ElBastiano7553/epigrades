@@ -1,0 +1,71 @@
+// Browser smoke test against the static build (served on :4173).
+import { createRequire } from "node:module";
+const { chromium, devices } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const BASE = process.env.BASE ?? "http://localhost:4173";
+const OUT = process.env.SHOTS ?? ".";
+const external = new Set();
+const fail = (m) => { console.error("FAIL", m); process.exitCode = 1; };
+
+const browser = await chromium.launch();
+for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 800 } }], ["mobile", devices["iPhone 13"]]]) {
+  const ctx = await browser.newContext({ ...ctxOpts, locale: "fr-FR" });
+  const page = await ctx.newPage();
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.hostname !== "localhost") external.add(u.hostname); });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto(`${BASE}/grades/`);
+  const add = async (subject, label, grade, coef) => {
+    await page.getByLabel("Matière").fill(subject);
+    await page.getByLabel("Évaluation").fill(label);
+    await page.getByLabel("Note /20").fill(grade);
+    await page.getByLabel("Coefficient").fill(coef);
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+  };
+  await add("Maths", "Partiel", "12,5", "1");
+  await add("Maths", "Final", "15", "2");
+  // (12.5 + 30) / 3 = 14.1666… → "14,17"
+  await page.getByText("14,17").first().waitFor({ timeout: 3000 }).catch(() => fail(`${name}: average 14,17 not shown`));
+
+  // invalid grade is refused
+  await page.getByLabel("Matière").fill("Maths");
+  await page.getByLabel("Évaluation").fill("Bad");
+  await page.getByLabel("Note /20").fill("21");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  if (!(await page.getByText("La note doit être comprise entre 0 et 20.").isVisible())) fail(`${name}: no grade error`);
+  await page.screenshot({ path: `${OUT}/${name}-grades.png`, fullPage: true });
+
+  // dashboard + language switch
+  await page.goto(`${BASE}/`);
+  await page.getByText("14,17").first().waitFor({ timeout: 3000 }).catch(() => fail(`${name}: dashboard average missing`));
+  await page.getByRole("button", { name: "en", exact: true }).first().click();
+  await page.getByText("14.17").first().waitFor({ timeout: 3000 }).catch(() => fail(`${name}: EN number format`));
+  if ((await page.evaluate(() => document.documentElement.lang)) !== "en") fail(`${name}: html lang not updated`);
+  await page.reload();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor({ timeout: 3000 }).catch(() => fail(`${name}: locale not persisted`));
+  await page.screenshot({ path: `${OUT}/${name}-dashboard-en.png`, fullPage: true });
+
+  // horizontal overflow check
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  if (overflow) fail(`${name}: horizontal overflow`);
+
+  // export backup
+  await page.goto(`${BASE}/settings/`);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Export a backup/ }).click()]);
+  const json = JSON.parse(await (await dl.createReadStream()).toArray().then((b) => Buffer.concat(b).toString()));
+  if (json.format !== "epigrades-backup" || json.assessments.length !== 2) fail(`${name}: backup content`);
+
+  // wipe
+  await page.getByRole("button", { name: "Erase everything" }).first().click();
+  await page.getByRole("button", { name: "Erase everything" }).last().click();
+  await page.waitForLoadState("load");
+  await page.goto(`${BASE}/grades/`);
+  await page.getByText("No assessments").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: wipe did not clear data`));
+
+  if (errors.length) fail(`${name}: page errors ${errors.join(" | ")}`);
+  await ctx.close();
+}
+await browser.close();
+console.log("external hosts contacted:", [...external].join(", ") || "none");
+if (external.size) fail("external network requests");
+console.log(process.exitCode ? "SMOKE FAILED" : "SMOKE OK");

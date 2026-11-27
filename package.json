@@ -5,6 +5,8 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm --filter @epigrades/web build",
+    "smoke": "node apps/web/e2e/smoke.mjs"
   }
 }

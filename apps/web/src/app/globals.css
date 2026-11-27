@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* Light theme first. Dark tokens are prepared but not enabled yet. */
+:root {
+  --surface: #ffffff;
+  --canvas: #fafafa;
+  --subtle: #f4f4f5;
+  --hover: #f0f0f2;
+  --line: #e6e6ea;
+  --ink: #17171c;
+  --ink-2: #3f3f46;
+  --muted: #6b6b76;
+  --faint: #a1a1aa;
+  --accent: #3355dd;
+  --good: #1f8a5b;
+  --warn: #b26b00;
+  --bad: #c2362f;
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,5 +1,5 @@
-import { computeSemester, computeSubject, computeUE, type Fill, type UEWeightPolicy } from "./aggregate.js";
-import { EPSILON } from "./mean.js";
+import { computeSemester, computeSubject, computeUE, type Fill, type UEWeightPolicy } from "./aggregate";
+import { EPSILON } from "./mean";
 import {
   GRADE_MAX,
   GRADE_MIN,
@@ -7,7 +7,7 @@ import {
   type Curriculum,
   type CurriculumSubject,
   type CurriculumUE,
-} from "./types.js";
+} from "./types";
 
 export type Feasibility =
   /** Target is met whatever the remaining grades are (even 0). */
