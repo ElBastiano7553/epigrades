@@ -245,3 +245,50 @@ export async function applyImport(
   });
   return summary;
 }
+
+// ---------------------------------------------------------------- goals (« Mes notes à viser »)
+
+export const GOAL_PRESETS = [10, 12, 14, 16] as const;
+const DEFAULT_GOAL_KEY = "goal:default";
+const isGoal = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 20;
+
+/** Default goal for every ECUE and UE; 10 when nothing is stored. */
+export async function getDefaultGoal(db: EpiGradesDB): Promise<number> {
+  const v = (await db.meta.get(DEFAULT_GOAL_KEY))?.value;
+  return isGoal(v) ? v : 10;
+}
+
+export async function setDefaultGoal(db: EpiGradesDB, target: number): Promise<void> {
+  if (!isGoal(target)) throw new RangeError("Goal must be within [0, 20]");
+  await db.meta.put({ key: DEFAULT_GOAL_KEY, value: target });
+}
+
+export const goalId = (scope: "subject" | "ue", targetId: string) => `${scope}:${targetId}`;
+
+/** Sets a goal for one ECUE or UE; null removes it (back to the default goal). */
+export async function setGoal(db: EpiGradesDB, scope: "subject" | "ue", targetId: string, target: number | null): Promise<void> {
+  const id = goalId(scope, targetId);
+  if (target === null) {
+    await db.goals.delete(id);
+    return;
+  }
+  if (!isGoal(target)) throw new RangeError("Goal must be within [0, 20]");
+  const prev = await db.goals.get(id);
+  await db.goals.put({ id, scope, targetId, target, createdAt: prev?.createdAt ?? new Date().toISOString(), achievedAt: null });
+}
+
+// ---------------------------------------------------------------- scenarios (simulator)
+
+/** Scenarios live in their own table: real assessments are never touched. */
+export async function saveScenario(db: EpiGradesDB, s: { id?: string; name: string; grades: Record<string, number> }): Promise<string> {
+  const id = s.id ?? crypto.randomUUID();
+  const grades: Record<string, number> = {};
+  for (const [k, v] of Object.entries(s.grades)) if (isGoal(v)) grades[k] = v;
+  const prev = await db.scenarios.get(id);
+  await db.scenarios.put({ id, name: s.name.slice(0, 100), grades, createdAt: prev?.createdAt ?? new Date().toISOString() });
+  return id;
+}
+
+export async function deleteScenario(db: EpiGradesDB, id: string): Promise<void> {
+  await db.scenarios.delete(id);
+}

@@ -14,7 +14,7 @@
 | P4-1 | App Next.js, i18n, stockage Dexie, export/import JSON | Frontend | ✅ | P0 | P2-1 | Vitest + Playwright | |
 | P4-2 | Design system clair | UI/UX | ⏳ | P1 | — | | |
 | P4-3 | Dashboard par semestre/parcours, UE et ECUE, saisie rattachable à une ECUE | Frontend | ✅ | P0 | P4-1 | smoke Playwright | — |
-| P5 | Calculateur, « Sauver mon UE », simulateur | Frontend | ⏳ moteur prêt (calcul inverse UE), UI à faire, marqué non fiable tant que R5 non confirmée | P0 | P4 | | confirmation R5 |
+| P5 | Calculateur, « Sauver mon UE », simulateur | Frontend | ✅ 2026-11-27 : « Mes notes à viser » (objectifs 10/12/14/16/libre, par ECUE et par UE, liste à surveiller), simulateur multi-scénarios, résumé sur le tableau de bord. Calcul d'UE marqué non garanti tant que R5 non confirmée | P0 | P4 | | confirmation R5 |
 | P6 | Historique, objectifs, comparaison S1/S2 | Frontend | ⏳ | P1 | P4 | | |
 | P7 | Import PDF (pdf.js) et OCR local (tesseract.js) | Import | ⏳ | P2 | P3 | | |
 | P8 | Statistiques de promotion + audit confidentialité | Security | ⏳ | P2 | P4 | | validation de l'architecture par Romain |

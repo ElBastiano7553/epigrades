@@ -72,6 +72,51 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.getByRole("button", { name: "Valider l'import" }).click();
   await page.getByText("Import terminé : 0 ajoutée(s), 0 mise(s) à jour").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: reimport result`));
 
+  // « Mes notes à viser » (hand values in packages/engine/test/targets.test.ts)
+  await page.goto(`${BASE}/targets/`);
+  const watch = page.getByTestId("watch-list");
+  await watch.waitFor({ timeout: 3000 }).catch(() => fail(`${name}: watch list`));
+  const firstId = await watch.locator("li").first().getAttribute("data-id");
+  if (firstId !== "S01.CN.OBM") fail(`${name}: watch list order, first = ${firstId}`);
+  const rowText = async (sel) => (await page.locator(sel).first().innerText().catch(() => "")).replace(/\s+/g, " ");
+  // OBM (1000 − 340)/60 = 11 · DP (1000 − 540)/60 = 7,666… → 7,67 · Concevoir 38,6/4,2 = 9,190… → shown rounded UP: 9,2
+  if (!(await rowText('[data-subject="S01.CN.OBM"]')).includes("11")) fail(`${name}: OBM required`);
+  if (!(await rowText('[data-subject="S01.CN.DP"]')).includes("À conserver")) fail(`${name}: DP status`);
+  if (!(await rowText('[data-ue="S01.CN"] header')).includes("9,2")) fail(`${name}: Concevoir required`);
+  await page.getByRole("radio", { name: "14", exact: true }).click();
+  // DP goal 14: (1400 − 540)/60 = 14,333… → 14,34
+  await page.waitForFunction(() => document.querySelector('[data-subject="S01.CN.DP"]')?.textContent?.includes("14,34"), null, { timeout: 3000 }).catch(() => fail(`${name}: goal 14`));
+  await page.getByRole("radio", { name: "Autre" }).click();
+  await page.getByLabel("Objectif personnalisé (sur 20)").fill("12,5");
+  await page.getByLabel("Objectif personnalisé (sur 20)").press("Enter");
+  // DP goal 12,5: (1250 − 540)/60 = 11,833… → 11,84
+  await page.waitForFunction(() => document.querySelector('[data-subject="S01.CN.DP"]')?.textContent?.includes("11,84"), null, { timeout: 3000 }).catch(() => fail(`${name}: free goal`));
+  await page.screenshot({ path: `${OUT}/${name}-targets.png`, fullPage: true });
+  await page.getByRole("radio", { name: "10", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[data-subject="S01.CN.DP"]')?.textContent?.includes("objectif 10"), null, { timeout: 3000 }).catch(() => fail(`${name}: back to 10`));
+
+  // Dashboard goals summary
+  await page.goto(`${BASE}/`);
+  const summary = await page.getByTestId("goals-summary").innerText().catch(() => "");
+  if (!summary.includes("Objectif 10/20") || !summary.includes("11")) fail(`${name}: dashboard goals summary ${JSON.stringify(summary)}`);
+  await page.screenshot({ path: `${OUT}/${name}-dashboard-goals.png`, fullPage: true });
+
+  // Simulator: hypothetical grade, real data untouched
+  await page.goto(`${BASE}/simulator/`);
+  await page.getByRole("button", { name: /Nouveau scénario/ }).click();
+  const dpField = page.locator('input[data-key="2627_I_INF_FISE_S01_CN_PC_DP_EXA_2"]');
+  await dpField.waitFor({ timeout: 3000 }).catch(() => fail(`${name}: simulator field`));
+  await dpField.fill("15");
+  // DP (540 + 900)/100 = 14,4 · Concevoir 122,7/11 = 11,154… → 11,15
+  await page.waitForFunction(() => document.querySelector('[data-row="S01.CN.DP"]')?.textContent?.includes("14,4"), null, { timeout: 3000 }).catch(() => fail(`${name}: simulated DP`));
+  const cn = await rowText('[data-row="S01.CN"]');
+  if (!cn.includes("10,83") || !cn.includes("11,15") || !cn.includes("fictif")) fail(`${name}: simulated Concevoir ${cn}`);
+  await page.screenshot({ path: `${OUT}/${name}-simulator.png`, fullPage: true });
+  await page.goto(`${BASE}/`);
+  const realCn = await page.getByRole("region", { name: "Concevoir S1" }).locator("header").innerText().catch(() => "");
+  if (!realCn.includes("10,83") || realCn.includes("11,15")) fail(
+`${name}: real data changed by the simulator`);
+
   // dashboard + language switch
   await page.goto(`${BASE}/`);
   await page.getByText("14,17").first().waitFor({ timeout: 3000 }).catch(() => fail(`${name}: dashboard average missing`));
