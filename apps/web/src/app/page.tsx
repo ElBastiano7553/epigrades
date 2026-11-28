@@ -7,6 +7,7 @@ import type { Track, UEAim, UEResult } from "@epigrades/engine";
 import { buttonCls, Card, GradeBar, gradeTone, GroupLabel, Notice, PageHeader, PageSkeleton, Segmented } from "@/components/ui";
 import { semesterView, semesters, subjectLabel } from "@/features/curriculum";
 import { summariseBySubject } from "@/features/subjects";
+import { aimSummary } from "@/features/aimSummary";
 import { useAssessments } from "@/features/useAssessments";
 import { formatGrade, formatRequired } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -168,15 +169,14 @@ function UECard({ ue, result, aim }: { ue: CurriculumUE; result: UEResult; aim: 
         {ue.subjects.map((s, i) => {
           const r = result.subjects[i]!;
           return (
-            <li key={s.id} className="relative flex items-center gap-3 py-3 pl-4 pr-4 [&+li]:before:absolute [&+li]:before:inset-x-0 [&+li]:before:left-4 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-line">
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] leading-snug">{subjectLabel(s.id)}</p>
-                <p className="num text-[13px] text-muted">
-                  {t("dash.coef", { n: s.coefficient.value ?? "?" })}
-                  {r.pendingCount > 0 && <> · {t("dash.pendingShort", { n: r.pendingCount })}</>}
-                </p>
-                {aim.remainingSubjects.includes(s.id) && <AimHint aim={aim} />}
-              </div>
+            <li key={s.id} className="relative flex items-baseline gap-3 py-2.5 pl-4 pr-4 [&+li]:before:absolute [&+li]:before:inset-x-0 [&+li]:before:left-4 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-line">
+              <p className="min-w-0 flex-1 text-[15px] leading-snug">
+                {subjectLabel(s.id)}
+                <span className="num text-xs text-muted">
+                  {" "}<span className="whitespace-nowrap">· {t("dash.coef", { n: s.coefficient.value ?? "?" })}</span>
+                  {r.pendingCount > 0 && <>{" "}<span className="whitespace-nowrap">· {t("dash.pendingShort", { n: r.pendingCount })}</span></>}
+                </span>
+              </p>
               <p className={`num shrink-0 text-[15px] font-semibold ${gradeTone(r.value)}`}>
                 {r.value === null ? <span className="font-normal text-muted">{t("common.none")}</span> : formatGrade(r.value, locale)}
               </p>
@@ -184,44 +184,46 @@ function UECard({ ue, result, aim }: { ue: CurriculumUE; result: UEResult; aim: 
           );
         })}
       </ul>
+      <AimFooter aim={aim} />
     </Card>
   );
 }
 
-/** Discreet line under an ECUE with a missing grade: what to aim for to keep 10/20 in its UE. */
-function AimHint({ aim }: { aim: UEAim }) {
+/** Once per UE, at the bottom of its card: what to aim for to keep (or reach) 10/20 in the UE. */
+function AimFooter({ aim }: { aim: UEAim }) {
   const { t, locale } = useI18n();
-  const target = formatGrade(aim.target, locale);
-  let text: string;
+  const sum = aimSummary(aim);
+  if (!sum) return null;
+  let value: string;
   let tone = "text-muted";
   let detail: string | null = null;
-  switch (aim.kind) {
-    case "aim": {
-      const keep = aim.current !== null && aim.current >= aim.target;
-      text = t(keep ? "aim.keep" : "aim.reach", { t: target, req: formatRequired(aim.required!, locale) });
+  switch (sum.kind) {
+    case "aim":
+      value = t("aim.value", { req: formatRequired(sum.required, locale) });
       tone = "text-accent";
-      if (!(aim.remainingCount === 1 && aim.remainingCountExact))
-        detail = aim.remainingCountExact ? t("aim.avgN", { n: aim.remainingCount }) : t("aim.avg");
+      detail = sum.detail.scope === "single" ? t("aim.single")
+        : sum.detail.scope === "count" ? t("aim.avgN", { n: sum.detail.n }) : t("aim.avg");
       break;
-    }
     case "secured":
-      text = t("aim.secured", { t: target });
+      value = t("aim.secured", { t: formatGrade(sum.target, locale) });
       tone = "text-good";
       break;
     case "impossible":
-      text = t("aim.impossible", { t: target });
+      value = t("aim.impossible", { t: formatGrade(sum.target, locale) });
       tone = "text-bad";
+      detail = t("aim.impossibleDetail");
       break;
     case "unavailable":
-      text = t("aim.unavailable");
+      value = t("aim.unavailable");
       break;
-    default:
-      return null;
   }
   return (
-    <p data-aim={aim.kind} title={t("aim.help")} className={`mt-1 text-[13px] leading-snug ${tone}`}>
-      <span className="num">{text}</span>
-      {detail && <span className="text-muted"> · {detail}</span>}
-    </p>
+    <footer data-aim={sum.kind} title={t("aim.help")} className="border-t border-line bg-subtle/60 px-4 py-3">
+      <p className="text-[13px] leading-snug">
+        <span className="text-muted">{t("aim.label")} </span>
+        <span className={`num font-semibold ${tone}`}>{value}</span>
+      </p>
+      {detail && <p className="mt-0.5 text-xs leading-snug text-muted">{detail}</p>}
+    </footer>
   );
 }

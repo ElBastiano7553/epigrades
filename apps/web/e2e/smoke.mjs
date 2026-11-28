@@ -78,21 +78,27 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   const semBox = await page.getByTestId("semester-validation").innerText().catch(() => "");
   if (!semBox.includes("4 UE sur 5 à 10 ou plus") || !semBox.includes("provisoire")) fail(`${name}: semester validation ${JSON.stringify(semBox)}`);
   if (await page.getByText("ECTS", { exact: false }).filter({ hasText: "Estimation" }).count()) fail(`${name}: ECTS estimate still shown`);
-  // « À viser pour 10 dans l'UE » under ECUEs with a missing grade (hand values: packages/engine/test/targets.test.ts)
-  const aimOf = async (ue, ecue) =>
-    (await page.getByRole("region", { name: ue }).locator("li", { hasText: ecue }).locator("[data-aim]").innerText().catch(() => "")).replace(/\s+/g, " ");
-  // Concevoir (71,4 + 8,2x)/15 = 10 → 9,585… shown rounded UP 9,59, average over 3 remaining (APIS count unknown)
-  const dp = await aimOf("Concevoir S1", "Dénombrement et probabilités");
-  if (!dp.includes("À viser pour conserver 10 dans l'UE : 9,59/20") || !dp.includes("évaluations restantes de l'UE")) fail(`${name}: DP hint ${dp}`);
-  if (!(await aimOf("Concevoir S1", "Analyse : primitives")).includes("9,59")) fail(`${name}: APIS hint`);
+  // UE goal (10/20), shown ONCE per UE at the bottom of its card (hand values: packages/engine/test/targets.test.ts)
+  const aimOf = async (ue) =>
+    (await page.getByRole("region", { name: ue }).locator("footer[data-aim]").innerText().catch(() => "")).replace(/\s+/g, " ");
+  // Concevoir (71,4 + 8,2x)/15 = 10 → 9,585… shown rounded UP 9,59, average over the remaining work (APIS count unknown)
+  const cn = await aimOf("Concevoir S1");
+  if (!cn.includes("Objectif UE : 9,59/20 à viser") || !cn.includes("Moyenne pondérée nécessaire sur les évaluations restantes.")) fail(`${name}: Concevoir goal ${cn}`);
   // Agir (33 + 2x)/5 = 10 → 8,5 · Produire (61 + 9x)/15 = 10 → 9,888… → 9,89 · Piloter → 6,5
-  if (!(await aimOf("Agir S1", "IA générative")).includes(": 8,5/20")) fail(`${name}: Agir hint`);
-  if (!(await aimOf("Produire S1", "Listes et Matrices")).includes("9,89/20")) fail(`${name}: Produire hint`);
-  if (!(await aimOf("Piloter S1", "Communication Orale")).includes(": 6,5/20")) fail(`${name}: Piloter hint`);
-  // CDSF: nothing graded yet → "atteindre", 10
-  if (!(await aimOf("Cahier des spécifications", "Piloter novice")).includes("À viser pour atteindre 10 dans l'UE : 10/20")) fail(`${name}: CDSF hint`);
-  // Fully graded ECUEs get no hint
-  if (await page.getByRole("region", { name: "Concevoir S1" }).locator("li", { hasText: "Types Algébriques" }).locator("[data-aim]").count()) fail(`${name}: hint on a graded ECUE`);
+  if (!(await aimOf("Agir S1")).includes(": 8,5/20 à viser")) fail(`${name}: Agir goal`);
+  if (!(await aimOf("Produire S1")).includes("9,89/20 à viser")) fail(`${name}: Produire goal`);
+  if (!(await aimOf("Piloter S1")).includes(": 6,5/20 à viser")) fail(`${name}: Piloter goal`);
+
+  // CDSF: nothing graded yet → 10
+  if (!(await aimOf("Cahier des spécifications")).includes(": 10/20 à viser")) fail(`${name}: CDSF goal`);
+  // Never repeated under the ECUEs, never more than one per UE
+  if (await page.locator("li [data-aim]").count()) fail(`${name}: goal repeated under an ECUE`);
+  for (const ue of ["Agir S1", "Concevoir S1", "Piloter S1", "Produire S1", "Cahier des spécifications"])
+    if ((await page.getByRole("region", { name: ue }).locator("[data-aim]").count()) !== 1) fail(`${name}: ${ue} goal count`);
+  if (await page.getByText("À viser pour", { exact: false }).count()) fail(`${name}: old per-ECUE hint still shown`);
+  // Coefficient stays visible, on the ECUE line
+  const tal = await page.getByRole("region", { name: "Concevoir S1" }).locator("li", { hasText: "Types Algébriques" }).innerText().catch(() => "");
+  if (!/coef\. \d/.test(tal)) fail(`${name}: coefficient missing on ECUE line ${tal}`);
   await page.screenshot({ path: `${OUT}/${name}-dashboard-ue.png`, fullPage: true });
 
   // Re-import of the same file: nothing new, no duplicate.
