@@ -8,6 +8,8 @@ import {
   type SemesterResult,
   type SemesterSource,
   type Track,
+  type UEAim,
+  ueAim,
 } from "@epigrades/engine";
 import type { StoredAssessment } from "@/storage/schema";
 
@@ -44,6 +46,8 @@ export interface SemesterView {
   curriculum: Curriculum;
   official: SemesterResult;
   ectsEstimate: SemesterResult;
+  /** Per UE (same order as curriculum.ues): grade to aim for to keep 10/20 in the UE. */
+  aims: UEAim[];
   /** Assessments of this semester not attached to an ECUE of this track. */
   unattached: StoredAssessment[];
   count: number;
@@ -59,6 +63,7 @@ export function semesterView(all: readonly StoredAssessment[], semester: string,
     curriculum: c.curriculum,
     official: computeSemester(c.curriculum, engine),
     ectsEstimate: computeSemester(c.curriculum, engine, { ueWeightPolicy: "ects" }),
+    aims: c.curriculum.ues.map((u) => ueAim(u, engine, 10)),
     unattached: mine.filter((a) => a.subjectId === null || !ids.has(a.subjectId)),
     count: mine.length,
   };

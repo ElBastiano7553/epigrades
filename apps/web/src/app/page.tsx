@@ -3,21 +3,17 @@
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
-import type { Track, UEResult } from "@epigrades/engine";
+import type { Track, UEAim, UEResult } from "@epigrades/engine";
 import { buttonCls, gradeTone, Notice, PageHeader } from "@/components/ui";
 import { semesterView, semesters, subjectLabel } from "@/features/curriculum";
 import { summariseBySubject } from "@/features/subjects";
 import { useAssessments } from "@/features/useAssessments";
-import { formatGrade } from "@/i18n/format";
+import { formatGrade, formatRequired } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
 import { setTrack } from "@/storage/repository";
 import type { CurriculumUE } from "@epigrades/engine";
-import { countStatuses } from "@epigrades/engine";
-import { itemCount, itemName, RequiredFigure, StatusBadge, TargetDetail } from "@/components/targets";
-import { targetsView, useGoals, type GoalState } from "@/features/targets";
-import type { StoredAssessment } from "@/storage/schema";
 
 export default function Dashboard() {
   const { t, locale } = useI18n();
@@ -32,9 +28,8 @@ export default function Dashboard() {
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [showEstimate, setShowEstimate] = useState(false);
-  const goals = useGoals();
 
-  if (!list || !tracks || !goals) return <PageHeader title={t("dashboard.title")} />;
+  if (!list || !tracks) return <PageHeader title={t("dashboard.title")} />;
 
   // Default tab: the latest semester that has data, else the first one.
   const withData = semesters.filter((s) => list.some((a) => a.semester === s));
@@ -97,8 +92,6 @@ export default function Dashboard() {
               )}
             </section>
 
-            {view.count > 0 && <GoalsSummary list={list} semester={semester} track={track} goals={goals} />}
-
             {view.count === 0 && (
               <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-10 text-center">
                 <p className="mb-4 text-sm text-muted">{t("dash.empty.semester")}</p>
@@ -108,7 +101,7 @@ export default function Dashboard() {
 
             <p className="text-xs text-muted">{t("dash.rulesNote")}</p>
             <div className="space-y-4">
-              {view.curriculum.ues.map((ue, i) => <UECard key={ue.id} ue={ue} result={view.official.ues[i]!} />)}
+              {view.curriculum.ues.map((ue, i) => <UECard key={ue.id} ue={ue} result={view.official.ues[i]!} aim={view.aims[i]!} />)}
             </div>
 
             {view.unattached.length > 0 && (
@@ -146,7 +139,7 @@ export default function Dashboard() {
   );
 }
 
-function UECard({ ue, result }: { ue: CurriculumUE; result: UEResult }) {
+function UECard({ ue, result, aim }: { ue: CurriculumUE; result: UEResult; aim: UEAim }) {
   const { t, locale } = useI18n();
   return (
     <section aria-label={ue.name} className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -174,6 +167,7 @@ function UECard({ ue, result }: { ue: CurriculumUE; result: UEResult }) {
                   )}
                   {r.pendingCount > 0 && <> · {t("dash.pendingShort", { n: r.pendingCount })}</>}
                 </p>
+                {aim.remainingSubjects.includes(s.id) && <AimHint aim={aim} />}
               </div>
               <p className={`num text-sm font-semibold ${gradeTone(r.value)}`}>
                 {r.value === null ? <span className="font-normal text-faint">{t("common.none")}</span> : formatGrade(r.value, locale)}
@@ -186,45 +180,40 @@ function UECard({ ue, result }: { ue: CurriculumUE; result: UEResult }) {
   );
 }
 
-function GoalsSummary({ list, semester, track, goals }: { list: StoredAssessment[]; semester: string; track: Track; goals: GoalState }) {
+/** Discreet line under an ECUE with a missing grade: what to aim for to keep 10/20 in its UE. */
+function AimHint({ aim }: { aim: UEAim }) {
   const { t, locale } = useI18n();
-  const v = targetsView(list, semester, track, goals);
-  if (!v) return null;
-  const counts = countStatuses([...v.targets.subjects, ...v.targets.ues]);
-  const ueNames = new Map(v.curriculum.ues.map((u) => [u.id, u.name]));
-  const shown = (["impossible", "needs", "keep", "missed_no_pending", "secured", "met_no_pending"] as const).filter((s) => counts[s] > 0);
+  const target = formatGrade(aim.target, locale);
+  let text: string;
+  let tone = "text-muted";
+  let detail: string | null = null;
+  switch (aim.kind) {
+    case "aim": {
+      const keep = aim.current !== null && aim.current >= aim.target;
+      text = t(keep ? "aim.keep" : "aim.reach", { t: target, req: formatRequired(aim.required!, locale) });
+      tone = "text-accent";
+      if (!(aim.remainingCount === 1 && aim.remainingCountExact))
+        detail = aim.remainingCountExact ? t("aim.avgN", { n: aim.remainingCount }) : t("aim.avg");
+      break;
+    }
+    case "secured":
+      text = t("aim.secured", { t: target });
+      tone = "text-good";
+      break;
+    case "impossible":
+      text = t("aim.impossible", { t: target });
+      tone = "text-bad";
+      break;
+    case "unavailable":
+      text = t("aim.unavailable");
+      break;
+    default:
+      return null;
+  }
   return (
-    <section aria-labelledby="goals-h" data-testid="goals-summary" className="rounded-xl border border-line bg-surface p-5">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id="goals-h" className="text-sm font-medium">
-          {t("dash.goals.title")} <span className="font-normal text-muted">· {t("dash.goals.summary", { n: formatGrade(goals.default, locale) })}</span>
-        </h2>
-        <Link href="/targets/" className="text-sm text-accent hover:underline">{t("dash.goals.see")}</Link>
-      </div>
-      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2">
-        {shown.map((s) => (
-          <span key={s} className="flex items-center gap-1.5 text-sm"><span className="num font-semibold">{counts[s]}</span><StatusBadge status={s} /></span>
-        ))}
-      </div>
-      {v.watch.length === 0 ? (
-        <p className="text-sm text-muted">{t("dash.goals.none")}</p>
-      ) : (
-        <ul className="divide-y divide-line border-t border-line">
-          {v.watch.slice(0, 4).map((i) => (
-            <li key={`${i.kind}:${i.id}`} className="flex items-start gap-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-faint">{t(`targets.kind.${i.kind}`)}</span>
-                  <StatusBadge status={i.status} />
-                </div>
-                <p className="text-sm font-medium leading-snug">{itemName(i, ueNames)}</p>
-                <TargetDetail a={i} kind={i.kind} n={itemCount(i)} />
-              </div>
-              <RequiredFigure a={i} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <p data-aim={aim.kind} title={t("aim.help")} className={`mt-0.5 text-xs ${tone}`}>
+      <span className="num">{text}</span>
+      {detail && <span className="text-muted"> · {detail}</span>}
+    </p>
   );
 }

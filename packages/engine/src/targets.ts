@@ -206,3 +206,77 @@ export function countStatuses(items: readonly TargetAnalysis[]): TargetCounts {
   for (const i of items) c[i.status]++;
   return c;
 }
+
+// ---------------------------------------------------------------- dashboard hint
+
+export type UEAimKind =
+  /** A grade between 0 and 20 on the remaining assessments reaches the target. */
+  | "aim"
+  /** Target met even with 0 on everything remaining. */
+  | "secured"
+  /** Even 20 on everything remaining does not reach the target. */
+  | "impossible"
+  /** A coefficient needed by the computation is unknown: nothing is invented. */
+  | "unavailable"
+  /** Nothing remains in this UE: no hint to show. */
+  | "none";
+
+export interface UEAim {
+  kind: UEAimKind;
+  target: number;
+  /** Uniform average needed on every remaining assessment (kind "aim" only). Not rounded. */
+  required: number | null;
+  /** Remaining assessments known in the data + ECUEs with no assessment at all. */
+  remainingCount: number;
+  /** False when an ECUE with no known assessment is part of the remaining work (its number of evaluations is unknown). */
+  remainingCountExact: boolean;
+  /** Current real UE average (null = nothing graded). */
+  current: number | null;
+  /** ECUE ids that still have remaining work (pending assessment or no assessment at all): where the hint is shown. */
+  remainingSubjects: string[];
+}
+
+const isPendingStatus = (s: Assessment["status"]) => s === "awaiting_grade" || s === "upcoming";
+
+/**
+ * « Quelle note viser pour avoir au moins `target` dans cette UE ? »
+ *
+ * Same grade x on every remaining assessment of the UE (pending assessments
+ * with a known coefficient). An ECUE with no assessment at all in the data is
+ * part of the remaining work: with the same grade x on all its future
+ * evaluations its average is x whatever their coefficients, so it is counted
+ * exactly, through one virtual pending assessment.
+ * Empty grades are never zero; « Note seuil » is never used.
+ */
+export function ueAim(ue: CurriculumUE, assessments: readonly Assessment[], target = 10): UEAim {
+  const ids = new Set(ue.subjects.map((s) => s.id));
+  const own = assessments.filter((a) => a.subjectId !== null && ids.has(a.subjectId));
+  const pending = own.filter((a) => isPendingStatus(a.status));
+  const emptySubjects = ue.subjects.filter((s) => !own.some((a) => a.subjectId === s.id));
+  const remainingCount = pending.length + emptySubjects.length;
+  const current = computeUE(ue, assessments).value;
+  const remainingSubjects = ue.subjects
+    .filter((s) => emptySubjects.includes(s) || pending.some((a) => a.subjectId === s.id))
+    .map((s) => s.id);
+  const base = { target, required: null, remainingCount, remainingCountExact: emptySubjects.length === 0, current, remainingSubjects };
+
+  if (remainingCount === 0) return { ...base, kind: "none" };
+  const unknownCoef =
+    ue.subjects.some((s) => s.coefficient.value === null) ||
+    pending.some((a) => a.coefficient === null || !Number.isFinite(a.coefficient) || a.coefficient < 0);
+  if (unknownCoef) return { ...base, kind: "unavailable" };
+
+  const t = ueTarget(ue, assessments, target, { emptySubjectsAsPending: true });
+  switch (t.status) {
+    case "secured":
+      return { ...base, kind: "secured" };
+    case "impossible":
+      return { ...base, kind: "impossible" };
+    case "keep":
+    case "needs":
+      return { ...base, kind: "aim", required: t.required };
+    default:
+      // A remaining coefficient of 0 everywhere, or nothing computable: say so, invent nothing.
+      return { ...base, kind: "unavailable" };
+  }
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCurriculum, compareScenarios, countStatuses, ecueScenarioKey, parseAurigaCsv, planImport, S01_2627,
-  semesterTargets, simulate, simulateSubject, subjectTarget, ueTarget, watchList, type Assessment,
+  semesterTargets, simulate, simulateSubject, subjectTarget, ueAim, ueTarget, watchList, type Assessment,
 } from "../src/index";
 import { syntheticExport } from "./auriga-fixture";
 import { fictional, sample } from "./fixtures";
@@ -202,5 +202,82 @@ describe("simulator", () => {
   it("simulateSubject returns one ECUE value", () => {
     expect(simulateSubject(cur, as, { id: "s", name: "s", grades: { [`${P}CN_PC_DP_EXA_2`]: 0 } }, "S01.CN.DP")).toBeCloseTo(5.4, 12);
     expect(simulateSubject(cur, as, { id: "s", name: "s", grades: {} }, "nope")).toBeNull();
+  });
+});
+
+describe("dashboard hint ueAim (goal 10 at UE level)", () => {
+  const mk = (coefs: (number | null)[]) => ({
+    id: "U", code: "U", name: "U", weight: { value: null, status: "needs_validation" as const },
+    subjects: coefs.map((c, i) => ({ id: `S${i + 1}`, name: `S${i + 1}`, codePatterns: [], coefficient: { value: c, status: "extracted" as const } })),
+  });
+  const g = (id: string, s: string, coef: number | null, grade: number): Assessment => ({ id, subjectId: s, coefficient: coef, status: "graded", grade });
+  const p = (id: string, s: string, coef: number | null): Assessment => ({ id, subjectId: s, coefficient: coef, status: "awaiting_grade", grade: null });
+
+  it("one remaining assessment: the hint is the grade for that assessment", () => {
+    // S1 (coef 2) = 8, S2 (coef 1) one pending → (16 + x)/3 = 10 → x = 14
+    const r = ueAim(mk([2, 1]), [g("a", "S1", 1, 8), p("b", "S2", 1)]);
+    expect(r).toMatchObject({ kind: "aim", remainingCount: 1, remainingCountExact: true });
+    expect(r.required).toBeCloseTo(14, 12);
+  });
+  it("several remaining assessments with different coefficients", () => {
+    // S1 (coef 2): 10 (c1) + pending (c3) → (10 + 3x)/4 ; S2 (coef 1): pending → x
+    // UE = (2(10 + 3x)/4 + x)/3 = (5 + 2.5x)/3 = 10 → x = 10 ; goal 12 → x = 31/2.5 = 12.4
+    const as2 = [g("a", "S1", 1, 10), p("b", "S1", 3), p("c", "S2", 1)];
+    expect(ueAim(mk([2, 1]), as2).required).toBeCloseTo(10, 12);
+    expect(ueAim(mk([2, 1]), as2, 12).required).toBeCloseTo(12.4, 12);
+    expect(ueAim(mk([2, 1]), as2).remainingCount).toBe(2);
+  });
+  it("already secured: (36 + 0)/3 = 12 ≥ 10", () => {
+    expect(ueAim(mk([2, 1]), [g("a", "S1", 1, 18), p("b", "S2", 1)])).toMatchObject({ kind: "secured", required: null });
+  });
+  it("impossible: (4 + 20)/3 = 8 < 10", () => {
+    expect(ueAim(mk([2, 1]), [g("a", "S1", 1, 2), p("b", "S2", 1)])).toMatchObject({ kind: "impossible", required: null });
+  });
+  it("unavailable when a pending coefficient or an ECUE coefficient is unknown", () => {
+    expect(ueAim(mk([2, 1]), [g("a", "S1", 1, 12), p("b", "S2", null)]).kind).toBe("unavailable");
+    expect(ueAim(mk([2, null]), [g("a", "S1", 1, 12), p("b", "S2", 1)]).kind).toBe("unavailable");
+  });
+  it("nothing remaining: no hint", () => {
+    expect(ueAim(mk([2, 1]), [g("a", "S1", 1, 12), g("b", "S2", 1, 8)]).kind).toBe("none");
+  });
+  it("an empty grade is never zero: a pending assessment does not lower the current average", () => {
+    expect(ueAim(mk([2, 1]), [g("a", "S1", 1, 12), p("b", "S2", 1)]).current).toBeCloseTo(12, 12);
+  });
+  it("an absence is not remaining work and not zero", () => {
+    const r = ueAim(mk([1]), [g("a", "S1", 1, 12), { id: "b", subjectId: "S1", coefficient: 1, status: "absent", grade: null }]);
+    expect(r.kind).toBe("none");
+  });
+  it("an ECUE with no assessment counts as remaining work, count not exact", () => {
+    // S1 (coef 2) = 8 graded, S2 (coef 1) nothing → (16 + x)/3 → 14
+    const r = ueAim(mk([2, 1]), [g("a", "S1", 1, 8)]);
+    expect(r).toMatchObject({ kind: "aim", remainingCount: 1, remainingCountExact: false });
+    expect(r.required).toBeCloseTo(14, 12);
+  });
+
+  // Synthetic S01 PC (see top of file), ECUEs with no assessment included:
+  it("Concevoir: (71.4 + 4.2x + 4x)/15 = 10 → 78.6/8.2", () => {
+    const r = ueAim(ue("S01.CN"), as);
+    expect(r.kind).toBe("aim");
+    expect(r.required).toBeCloseTo(78.6 / 8.2, 12);
+    expect(r).toMatchObject({ remainingCount: 3, remainingCountExact: false, remainingSubjects: ["S01.CN.OBM", "S01.CN.DP", "S01.CN.APIS"] });
+  });
+  it("Agir: ACF 11 (coef 3), DDRS and IAG empty (coef 1 each) → (33 + 2x)/5 = 10 → 8.5", () => {
+    expect(ueAim(ue("S01.AG"), as).required).toBeCloseTo(8.5, 12);
+  });
+  it("Piloter: (11+14+12)×3 + 3x + 3x over 15 = 10 → x = 6.5", () => {
+    expect(ueAim(ue("S01.PI"), as).required).toBeCloseTo(6.5, 12);
+  });
+  it("Produire: (8.4×3 + 10.4×2 + 15 + 9x)/15 = 10 → (150 − 61)/9", () => {
+    expect(ueAim(ue("S01.PR"), as).required).toBeCloseTo(89 / 9, 12);
+  });
+  it("CDSF: nothing known, every ECUE remaining → 10", () => {
+    expect(ueAim(ue("S01.CDSF"), as)).toMatchObject({ kind: "aim", current: null });
+    expect(ueAim(ue("S01.CDSF"), as).required).toBeCloseTo(10, 12);
+  });
+  it("does not change the existing UE averages", () => {
+    const before = JSON.stringify(as);
+    ueAim(ue("S01.CN"), as);
+    expect(JSON.stringify(as)).toBe(before);
+    expect(ueAim(ue("S01.CN"), as).current).toBeCloseTo(119.1 / 11, 12);
   });
 });

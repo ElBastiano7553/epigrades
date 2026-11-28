@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-11-28 — Phase 5 simplifiée : « à viser pour 10 dans l'UE » sur le tableau de bord
+- Retour de Romain : pas de pages dédiées. Les pages « Mes notes à viser » et « Simulateur » et le résumé d'objectifs sont retirés de l'interface ; navigation et tableau de bord reviennent à la version précédente.
+- Sous chaque ECUE sans note (ou avec une évaluation en attente), une ligne discrète : « À viser pour conserver 10 dans l'UE : X/20 » (moyenne sur les évaluations restantes quand il y en a plusieurs), « Objectif 10 déjà assuré », « 10/20 non atteignable avec les évaluations restantes » ou « Calcul indisponible ».
+- Moteur : `ueAim` (calcul au niveau de l'UE, même note sur toutes les évaluations restantes, ECUE sans évaluation comptée exactement). `targets.ts` et `simulator.ts` restent disponibles en interne. Calculs existants inchangés.
+- Tests : 117 moteur + 26 web = 143 ; smoke ordinateur + iPhone avec les valeurs calculées à la main.
+
 ### 2026-11-27 — Phase 5 : « Mes notes à viser » et simulateur
 - Moteur `targets.ts` : statut d'objectif par ECUE et par UE (acquis, à conserver, à obtenir, hors d'atteinte, atteint/non atteint sans évaluation restante, pas de note), note minimale exacte, liste à surveiller triée par urgence, objectifs par élément. Aucune évaluation n'est inventée ; l'option « compter les matières sans note comme à venir » est une hypothèse explicite (R15).
 - Moteur `simulator.ts` : scénarios appliqués sur copie (notes en attente, ECUE sans évaluation, remplacement de notes réelles seulement sur demande), comparaison réel / plusieurs scénarios.
