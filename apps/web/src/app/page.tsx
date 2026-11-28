@@ -27,7 +27,6 @@ export default function Dashboard() {
     return out;
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
-  const [showEstimate, setShowEstimate] = useState(false);
 
   if (!list || !tracks) return <PageHeader title={t("dashboard.title")} />;
 
@@ -76,20 +75,21 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <section aria-labelledby="sem-h" className="rounded-xl border border-line bg-surface p-5">
+            <section aria-labelledby="sem-h" data-testid="semester-validation" className="rounded-xl border border-line bg-surface p-5">
               <h2 id="sem-h" className="mb-2 text-sm font-medium text-muted">{t("dash.semester.title")}</h2>
-              <p className="text-sm text-ink-2">{t("dash.semester.unavailable")}</p>
-              <label className="mt-3 flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={showEstimate} onChange={(e) => setShowEstimate(e.target.checked)} className="size-4 accent-[var(--accent)]" />
-                {t("dash.semester.showEstimate")}
-              </label>
-              {showEstimate && (
-                <div className="mt-3 rounded-lg border border-warn/30 bg-warn/5 p-3">
-                  <p className="text-xs text-muted">{t("dash.semester.estimate")}</p>
-                  <p className={`num text-2xl font-semibold ${gradeTone(view.ectsEstimate.value)}`}>{formatGrade(view.ectsEstimate.value, locale)}</p>
-                  <p className="mt-1 text-xs text-ink-2">{t("dash.semester.estimateWarning")}</p>
-                </div>
+              {view.validation.status === "passed" ? (
+                <p className="text-sm font-medium text-good">{t("dash.semester.passed")}</p>
+              ) : view.validation.status === "not_reachable" ? (
+                <p className="text-sm font-medium text-bad">
+                  {t("dash.semester.notReachable", { list: view.validation.ues.filter((u) => u.state === "lost").map((u) => view.curriculum.ues.find((x) => x.id === u.ueId)?.name ?? u.ueId).join(", ") })}
+                </p>
+              ) : (
+                <p className="text-sm text-ink-2">
+                  <span className="num font-semibold text-ink">{t("dash.semester.count", { n: view.validation.atOrAbove, m: view.validation.total })}</span>{" "}
+                  <span className="text-muted">{t("dash.semester.provisional")}</span>
+                </p>
               )}
+              <p className="mt-1 text-xs text-muted">{t("dash.semester.rule")}</p>
             </section>
 
             {view.count === 0 && (

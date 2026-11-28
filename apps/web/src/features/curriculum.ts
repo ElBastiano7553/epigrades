@@ -10,6 +10,8 @@ import {
   type Track,
   type UEAim,
   ueAim,
+  semesterValidation,
+  type SemesterValidation,
 } from "@epigrades/engine";
 import type { StoredAssessment } from "@/storage/schema";
 
@@ -45,7 +47,8 @@ export const toEngine = (a: StoredAssessment): Assessment => ({
 export interface SemesterView {
   curriculum: Curriculum;
   official: SemesterResult;
-  ectsEstimate: SemesterResult;
+  /** Semester passed when every UE is at 10 or more (rule confirmed 2026-11-28). */
+  validation: SemesterValidation;
   /** Per UE (same order as curriculum.ues): grade to aim for to keep 10/20 in the UE. */
   aims: UEAim[];
   /** Assessments of this semester not attached to an ECUE of this track. */
@@ -62,7 +65,7 @@ export function semesterView(all: readonly StoredAssessment[], semester: string,
   return {
     curriculum: c.curriculum,
     official: computeSemester(c.curriculum, engine),
-    ectsEstimate: computeSemester(c.curriculum, engine, { ueWeightPolicy: "ects" }),
+    validation: semesterValidation(c.curriculum, engine),
     aims: c.curriculum.ues.map((u) => ueAim(u, engine, 10)),
     unattached: mine.filter((a) => a.subjectId === null || !ids.has(a.subjectId)),
     count: mine.length,

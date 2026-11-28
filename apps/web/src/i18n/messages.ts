@@ -76,11 +76,6 @@ export const fr = {
   "semester.S01": "Semestre 1",
   "semester.S02": "Semestre 2",
   "dash.rulesNote": "Moyennes d'UE calculées avec les coefficients des ECUE de la maquette. Cette formule est la lecture standard de la maquette mais n'y est pas écrite explicitement.",
-  "dash.semester.title": "Moyenne du semestre",
-  "dash.semester.unavailable": "Non calculable : la maquette ne précise pas le poids de chaque UE dans la moyenne du semestre.",
-  "dash.semester.showEstimate": "Afficher une estimation pondérée par les ECTS",
-  "dash.semester.estimate": "Estimation (hypothèse : UE pondérées par leurs ECTS)",
-  "dash.semester.estimateWarning": "Ce n'est pas une règle officielle. Ne t'en sers pas pour savoir si tu valides ton semestre.",
   "dash.ects": "{n} ECTS",
   "dash.coef": "coef. {n}",
   "dash.threshold": "seuil {n}",
@@ -145,6 +140,12 @@ export const fr = {
   "aim.impossible": "{t}/20 non atteignable avec les évaluations restantes",
   "aim.unavailable": "Calcul indisponible",
   "aim.help": "Même note sur toutes les évaluations restantes de l'UE (notes vides jamais comptées comme 0, note seuil non utilisée).",
+  "dash.semester.title": "Validation du semestre",
+  "dash.semester.passed": "Semestre validé : 10 assuré dans toutes les UE.",
+  "dash.semester.notReachable": "10 n'est plus atteignable avec les évaluations restantes dans : {list}.",
+  "dash.semester.count": "{n} UE sur {m} à 10 ou plus",
+  "dash.semester.provisional": "· provisoire, des notes sont encore attendues.",
+  "dash.semester.rule": "Le semestre est validé avec au moins 10/20 dans chaque UE. Les UE ne se compensent pas entre elles.",
 } as const;
 
 export type MessageKey = keyof typeof fr;
@@ -222,11 +223,6 @@ export const en: Record<MessageKey, string> = {
   "semester.S01": "Semester 1",
   "semester.S02": "Semester 2",
   "dash.rulesNote": "UE averages use the ECUE coefficients from the curriculum. This formula is the standard reading of the curriculum but is not written in it explicitly.",
-  "dash.semester.title": "Semester average",
-  "dash.semester.unavailable": "Cannot be computed: the curriculum does not state the weight of each UE in the semester average.",
-  "dash.semester.showEstimate": "Show an ECTS-weighted estimate",
-  "dash.semester.estimate": "Estimate (assumption: UEs weighted by their ECTS)",
-  "dash.semester.estimateWarning": "This is not an official rule. Do not use it to know whether you pass the semester.",
   "dash.ects": "{n} ECTS",
   "dash.coef": "coef. {n}",
   "dash.threshold": "threshold {n}",
@@ -291,6 +287,12 @@ export const en: Record<MessageKey, string> = {
   "aim.impossible": "{t}/20 not reachable with the remaining assessments",
   "aim.unavailable": "Computation unavailable",
   "aim.help": "Same grade on every remaining assessment of the UE (empty grades never count as 0, \"Note seuil\" not used).",
+  "dash.semester.title": "Semester validation",
+  "dash.semester.passed": "Semester passed: 10 secured in every UE.",
+  "dash.semester.notReachable": "10 can no longer be reached with the remaining assessments in: {list}.",
+  "dash.semester.count": "{n} of {m} UEs at 10 or more",
+  "dash.semester.provisional": "· provisional, grades are still expected.",
+  "dash.semester.rule": "The semester is passed with at least 10/20 in every UE. UEs do not compensate each other.",
 };
 
 export const LOCALES = ["fr", "en"] as const;

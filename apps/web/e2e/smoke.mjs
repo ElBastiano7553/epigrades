@@ -58,10 +58,11 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
     const txt = await page.getByRole("region", { name: ue }).locator("header").innerText().catch(() => "");
     if (!txt.includes(v)) fail(`${name}: ${ue} expected ${v}, got ${JSON.stringify(txt)}`);
   }
-  if (!(await page.getByText("Non calculable").isVisible())) fail(`${name}: semester average should be unavailable`);
-  await page.getByLabel("Afficher une estimation pondérée par les ECTS").check();
-  // (11×2 + (119,1/11)×12 + (37/3)×3 + (61/6)×11) / 28 = 10,741… → "10,74"
-  await page.getByText("10,74").waitFor({ timeout: 2000 }).catch(() => fail(`${name}: ECTS estimate`));
+  // Semester rule (Romain, 2026-11-28): every UE at 10 or more, no average across UEs.
+  // Agir 11, Concevoir 10,83, Piloter 12,33, Produire 10,17 ≥ 10; CDSF nothing yet → provisional, 4 of 5.
+  const semBox = await page.getByTestId("semester-validation").innerText().catch(() => "");
+  if (!semBox.includes("4 UE sur 5 à 10 ou plus") || !semBox.includes("provisoire")) fail(`${name}: semester validation ${JSON.stringify(semBox)}`);
+  if (await page.getByText("ECTS", { exact: false }).filter({ hasText: "Estimation" }).count()) fail(`${name}: ECTS estimate still shown`);
   // « À viser pour 10 dans l'UE » under ECUEs with a missing grade (hand values: packages/engine/test/targets.test.ts)
   const aimOf = async (ue, ecue) =>
     (await page.getByRole("region", { name: ue }).locator("li", { hasText: ecue }).locator("[data-aim]").innerText().catch(() => "")).replace(/\s+/g, " ");

@@ -11,7 +11,7 @@ Le code reprend ces statuts dans `packages/engine/src/curricula/rules.ts`.
 | R3 | Chaque configuration totalise 30 ECTS | E | Somme des ECTS | Test automatique |
 | R4 | Moyenne d'une ECUE = Σ(note × coef Auriga) / Σ(coef Auriga) sur les évaluations notées | H | Lecture standard ; les coefs Auriga d'une ECUE complète totalisent 100 | Calcul affiché |
 | R5 | Moyenne d'une UE = Σ(moyenne ECUE × coefficient maquette) / Σ(coefficients) | H | Colonne « Coefficients » des maquettes ; la formule n'est pas écrite | Calcul affiché avec la mention « formule non écrite explicitement » ; calculateur UE marqué non fiable |
-| R6 | Poids des UE dans la moyenne du semestre | V | Rien dans les maquettes | **Aucune moyenne officielle affichée.** Estimation pondérée par les ECTS seulement sur demande, étiquetée « hypothèse » |
+| R6 | Validation du semestre : pas de moyenne de semestre, chaque UE compte pour elle-même ; semestre validé si **chaque** UE ≥ 10 | C | Romain (2026-11-28) | `semesterValidation` : validé / 10 non atteignable dans une UE / provisoire (N UE sur M à 10 ou plus). Estimation ECTS retirée |
 | R7 | Les ECTS ne sont pas des coefficients | C | Consigne de Romain | Voir R6 |
 | R8 | Signification de la « Note seuil » (S1 : 1 partout ; S2 : 5, 7 ou 8 ; vide pour les SAÉ) | V | Colonne présente, aucune légende | Valeur affichée avec une infobulle « non documentée », jamais utilisée dans un calcul |
 | R9 | Note vide dans le CSV = note non disponible, jamais 0 | C | Romain | Statut « en attente » |

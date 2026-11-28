@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-11-28 — Règle de validation du semestre
+- Règle confirmée par Romain : les UE ne se compensent pas, le semestre est validé avec au moins 10 dans chaque UE. Registre R6 passé en « confirmé ».
+- Moteur : `semesterValidation` (UE assurée, perdue, au-dessus/en dessous de 10 provisoirement, inconnue). Tableau de bord : « Validation du semestre » remplace « Moyenne du semestre » et l'estimation ECTS est retirée.
+- Tests : 124 moteur + 26 web = 150 ; smoke ordinateur + iPhone.
+
 ### 2026-11-28 — Phase 5 simplifiée : « à viser pour 10 dans l'UE » sur le tableau de bord
 - Retour de Romain : pas de pages dédiées. Les pages « Mes notes à viser » et « Simulateur » et le résumé d'objectifs sont retirés de l'interface ; navigation et tableau de bord reviennent à la version précédente.
 - Sous chaque ECUE sans note (ou avec une évaluation en attente), une ligne discrète : « À viser pour conserver 10 dans l'UE : X/20 » (moyenne sur les évaluations restantes quand il y en a plusieurs), « Objectif 10 déjà assuré », « 10/20 non atteignable avec les évaluations restantes » ou « Calcul indisponible ».

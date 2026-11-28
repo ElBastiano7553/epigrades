@@ -11,7 +11,9 @@ export const RULES = {
   /** UE average = Σ(ECUE average × maquette coefficient) / Σ(coefficient). */
   UE_WEIGHTED_BY_ECUE_COEF: { status: "assumption", note: "Coefficients are extracted from the maquette; the formula itself is not stated in the documents." },
   /** Weight of each UE in the semester average. */
-  SEMESTER_UE_WEIGHTING: { status: "needs_validation", note: "Not documented. ECTS weighting only as an explicit, displayed assumption." },
+  SEMESTER_UE_WEIGHTING: { status: "confirmed", note: "Confirmed by Romain (2026-11-28): UEs are not combined into a semester average; each UE stands on its own." },
+  /** The semester is passed when every UE is at 10/20 or more. */
+  SEMESTER_PASSED_IF_ALL_UES_AT_10: { status: "confirmed", note: "Confirmed by Romain (2026-11-28)." },
   /** Meaning of the "Note seuil" column. */
   THRESHOLD_MEANING: { status: "needs_validation", note: "Not documented. Displayed, never used in a computation." },
   /** Empty grade in the Auriga CSV. */
