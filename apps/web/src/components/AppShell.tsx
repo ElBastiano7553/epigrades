@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
+import { Segmented } from "@/components/ui";
 
 const NAV: { href: string; key: MessageKey; icon: ReactNode }[] = [
   { href: "/", key: "nav.dashboard", icon: <path d="M3 12h7V3H3zM14 21h7v-9h-7zM14 3v5h7V3zM3 21h7v-5H3z" /> },
@@ -15,7 +16,7 @@ const NAV: { href: string; key: MessageKey; icon: ReactNode }[] = [
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0 md:size-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
   );
@@ -28,10 +29,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 md:flex">
-        <Link href="/" className="mb-6 px-3">
-          <span className="text-[15px] font-semibold tracking-tight">EpiGrades</span>
-          <span className="block text-xs text-muted">{t("app.tagline")}</span>
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col px-3 py-6 md:flex">
+        <Link href="/" className="mb-7 flex items-center gap-2.5 px-3">
+          <Mark />
+          <span>
+            <span className="block text-[15px] font-semibold leading-tight tracking-tight">EpiGrades</span>
+            <span className="block text-xs text-muted">{t("app.tagline")}</span>
+          </span>
         </Link>
         <nav aria-label="Navigation" className="flex flex-col gap-0.5">
           {NAV.map((n) => (
@@ -39,33 +43,34 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={n.href}
               href={n.href}
               aria-current={active(n.href) ? "page" : undefined}
-              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink-2 transition-colors hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:font-medium aria-[current=page]:text-ink"
+              className="flex min-h-9 items-center gap-2.5 rounded-lg px-3 text-sm text-ink-2 transition-colors duration-150 hover:bg-hover aria-[current=page]:bg-surface aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:shadow-card"
             >
               <Icon>{n.icon}</Icon>
               {t(n.key)}
             </Link>
           ))}
         </nav>
-        <div className="mt-auto px-3">
+        <div className="mt-auto space-y-3 px-3">
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
+          <p className="text-xs leading-relaxed text-muted">{t("privacy.local")}</p>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden">
-          <span className="text-[15px] font-semibold tracking-tight">EpiGrades</span>
+        <header className="sticky top-0 z-10 flex items-center justify-between bg-canvas/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-md md:hidden">
+          <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight"><Mark />EpiGrades</span>
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
         </header>
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10 md:pt-10">{children}</main>
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-10">{children}</main>
       </div>
 
-      <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {NAV.map((n) => (
           <Link
             key={n.href}
             href={n.href}
             aria-current={active(n.href) ? "page" : undefined}
-            className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] text-muted aria-[current=page]:text-accent"
+            className="flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted aria-[current=page]:font-medium aria-[current=page]:text-accent"
           >
             <Icon>{n.icon}</Icon>
             {t(n.key)}
@@ -76,21 +81,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Brand mark: a 0–20 scale with the 10/20 line, the app's one rule. */
+function Mark() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-6 shrink-0">
+      <rect width="24" height="24" rx="6" className="fill-ink" />
+      <rect x="5" y="14" width="14" height="3" rx="1.5" className="fill-surface opacity-35" />
+      <rect x="5" y="14" width="10" height="3" rx="1.5" className="fill-surface" />
+      <rect x="11.25" y="7" width="1.5" height="13" rx="0.75" className="fill-surface" />
+    </svg>
+  );
+}
+
 function LocaleSwitch({ locale, setLocale, label }: { locale: string; setLocale: (l: "fr" | "en") => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border border-line p-0.5 text-xs">
-      {(["fr", "en"] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          lang={l}
-          aria-pressed={locale === l}
-          onClick={() => setLocale(l)}
-          className="rounded px-2 py-1 uppercase text-muted aria-pressed:bg-hover aria-pressed:font-medium aria-pressed:text-ink"
-        >
-          {l}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      size="sm"
+      label={label}
+      value={locale as "fr" | "en"}
+      onChange={setLocale}
+      options={(["fr", "en"] as const).map((l) => ({ value: l, lang: l, label: <span className="uppercase">{l}</span> }))}
+    />
   );
 }

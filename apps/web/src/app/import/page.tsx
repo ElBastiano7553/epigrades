@@ -12,7 +12,8 @@ import {
   type MatchKind,
   type Track,
 } from "@epigrades/engine";
-import { buttonCls, inputCls, Notice, PageHeader } from "@/components/ui";
+import { Badge, buttonCls, Card, inputCls, Notice, PageHeader } from "@/components/ui";
+import { TutorialVideo } from "@/components/TutorialVideo";
 import { curriculumFor, sourceFor, subjectLabel } from "@/features/curriculum";
 import { formatGrade } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -32,11 +33,11 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const MATCH_TONE: Record<MatchKind, string> = {
-  matched: "bg-good/10 text-good",
-  other_track: "bg-subtle text-muted",
-  unknown: "bg-warn/10 text-warn",
-  other_semester: "bg-bad/10 text-bad",
+const MATCH_TONE: Record<MatchKind, "good" | "neutral" | "warn" | "bad"> = {
+  matched: "good",
+  other_track: "neutral",
+  unknown: "warn",
+  other_semester: "bad",
 };
 
 export default function ImportPage() {
@@ -49,6 +50,7 @@ export default function ImportPage() {
   const [choices, setChoices] = useState<Record<string, RowChoice>>({});
   const [done, setDone] = useState<ImportSummary | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const parsed = useMemo(() => (loaded ? parseAurigaCsv(loaded.text) : null), [loaded]);
   const detection = useMemo(() => (parsed ? detectSemester(parsed) : null), [parsed]);
@@ -126,33 +128,58 @@ export default function ImportPage() {
 
   return (
     <>
-      <PageHeader title={t("import.title")} />
+      <PageHeader title={t("import.title")} subtitle={t("import.subtitle")} />
       <div className="space-y-6">
-        <section className="rounded-xl border border-line bg-surface p-5">
-          <p className="mb-4 text-sm text-ink-2">{t("import.how")}</p>
-          <label className={`${buttonCls.primary} cursor-pointer`}>
-            {t("import.pick")}
-            <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} />
-          </label>
-          <p className="mt-3 text-xs text-muted">{t("import.local")}</p>
-        </section>
+        <Card aria-labelledby="how-h" className="overflow-hidden">
+          <div className="grid gap-0 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+            <div className="p-3 lg:p-4 lg:pr-0">
+              <TutorialVideo />
+            </div>
+            <div className="px-5 pb-5 pt-2 lg:py-5">
+              <h2 id="how-h" className="mb-3 text-[15px] font-semibold">{t("import.how.title")}</h2>
+              <ol className="space-y-3">
+                {(["import.step1", "import.step2", "import.step3"] as const).map((k, i) => (
+                  <li key={k} className="flex gap-3 text-[15px] leading-snug text-ink-2 md:text-sm">
+                    <span aria-hidden className="num flex size-6 shrink-0 items-center justify-center rounded-full bg-hover text-xs font-semibold text-ink">{i + 1}</span>
+                    <span className="pt-0.5">{t(k)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </Card>
+
+        <label
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); void onFile(e.dataTransfer.files?.[0]); }}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-8 text-center outline-accent transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 duration-150 ${dragging ? "border-accent bg-accent/5" : "border-line bg-surface hover:border-faint"}`}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="size-7 text-muted" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 18v-6m0 0-2.5 2.5M12 12l2.5 2.5" />
+          </svg>
+          <span className={buttonCls.primary}>{t("import.pick")}</span>
+          <span className="hidden text-[13px] text-muted md:block">{t("import.drop")}</span>
+          <span className="text-xs text-muted">{t("import.local")}</span>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} />
+        </label>
 
         {error && <Notice tone="error">{error}</Notice>}
 
         {done && (
-          <Notice>
+          <Notice tone="success">
             <p className="mb-2">{t("import.done", { created: done.created, updated: done.updated, kept: done.keptManual })}</p>
             <Link href="/" className={buttonCls.secondary}>{t("import.seeDashboard")}</Link>
           </Notice>
         )}
 
         {loaded && parsed && detection && source && (
-          <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
-            <p className="text-sm font-medium">
+          <Card className="space-y-4 p-5">
+            <p className="text-[15px] font-medium">
               {loaded.name} · {t("import.detected", { n: parsed.rows.length, sem: t(`semester.${source.semester}` as MessageKey), promo: detection.promotion ?? "?" })}
             </p>
             <div>
-              <p className="mb-1 text-sm">{t("track.choose")}</p>
+              <p className="mb-1 text-sm font-medium">{t("track.choose")}</p>
               <p className="mb-2 text-xs text-muted">{t("import.trackHint", { pc: detection.trackTokens.PC, pa: detection.trackTokens.PA })} {t("track.chooseHint")}</p>
               <div role="group" aria-label={t("track.label")} className="flex gap-2">
                 {(["PC", "PA"] as const).map((tr) => (
@@ -160,13 +187,13 @@ export default function ImportPage() {
                 ))}
               </div>
             </div>
-          </section>
+          </Card>
         )}
 
         {loaded && plan && (
           <>
-            <section aria-labelledby="sum-h" className="rounded-xl border border-line bg-surface p-5">
-              <h2 id="sum-h" className="mb-3 text-sm font-medium">{t("import.summary")}</h2>
+            <Card aria-labelledby="sum-h" className="p-5">
+              <h2 id="sum-h" className="mb-3 text-[15px] font-semibold">{t("import.summary")}</h2>
               <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm md:grid-cols-3">
                 {[...shown, "missing_from_new" as const].map((k) => {
                   const n = k === "missing_from_new" ? missing.length : plan.diff.counts[k];
@@ -179,9 +206,9 @@ export default function ImportPage() {
                   {parsed!.issues.filter((i) => i.code !== "DUPLICATE_CODE").map((i) => <li key={`${i.code}-${i.line}`}>L{i.line} · {i.code}{i.detail ? ` (${i.detail})` : ""}</li>)}
                 </ul>
               )}
-            </section>
+            </Card>
 
-            <section className="overflow-hidden rounded-xl border border-line bg-surface">
+            <Card className="overflow-hidden">
               <ul className="divide-y divide-line">
                 {plan.rows.map((r) => {
                   const change = kinds.get(r.id);
@@ -189,11 +216,11 @@ export default function ImportPage() {
                   const set = (patch: Partial<RowChoice>) => setChoices((all) => ({ ...all, [r.id]: { ...c, ...patch } }));
                   const isValueChange = change && ["grade_published", "grade_changed", "coefficient_changed"].includes(change.kind);
                   return (
-                    <li key={r.id} className="grid gap-2 px-4 py-3 md:grid-cols-[1fr_auto_minmax(0,18rem)] md:items-center md:gap-4">
+                    <li key={r.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[1fr_auto_minmax(0,18rem)] md:items-center md:gap-4">
                       <div className="min-w-0">
                         <p className="num truncate font-mono text-[13px]" title={r.id}>{r.id.split("_").slice(5).join("_") || r.id}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                          <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${MATCH_TONE[r.match]}`}>{t(`import.match.${r.match}` as MessageKey)}</span>
+                          <Badge tone={MATCH_TONE[r.match]}>{t(`import.match.${r.match}` as MessageKey)}</Badge>
                           {change && change.kind !== "missing_from_new" && <span>{t(`import.change.${change.kind}` as MessageKey)}</span>}
                           <span>· {r.examType}</span>
                         </p>
@@ -203,7 +230,7 @@ export default function ImportPage() {
                         <span className="text-muted"> · {t("import.col.coef")} {r.coefficient === null ? "?" : formatGrade(r.coefficient, locale)}</span>
                       </p>
                       <div className="space-y-1.5">
-                        <select aria-label={`${t("import.col.ecue")} ${r.id}`} className={`${inputCls} py-1.5 text-[13px]`} value={c.subjectId ?? ""} onChange={(e) => set({ subjectId: e.target.value || null })}>
+                        <select aria-label={`${t("import.col.ecue")} ${r.id}`} className={inputCls} value={c.subjectId ?? ""} onChange={(e) => set({ subjectId: e.target.value || null })}>
                           <option value="">{t("import.notAttached")}</option>
                           {ecueOptions.map((u) => (
                             <optgroup key={u.id} label={u.name}>
@@ -212,14 +239,14 @@ export default function ImportPage() {
                           ))}
                         </select>
                         {isValueChange && change.before && (
-                          <label className="flex items-start gap-2 text-xs">
-                            <input type="checkbox" checked={c.take} onChange={(e) => set({ take: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
+                          <label className="flex min-h-11 items-start gap-2 py-1 text-[13px] md:min-h-0">
+                            <input type="checkbox" checked={c.take} onChange={(e) => set({ take: e.target.checked })} className="mt-0.5 size-4 accent-[var(--accent)]" />
                             {t("import.apply", { before: formatGrade(change.before.grade, locale), after: formatGrade(r.grade, locale) })}
                           </label>
                         )}
                         {change?.kind === "conflict_manual" && change.before && (
-                          <label className="flex items-start gap-2 rounded bg-warn/5 p-1.5 text-xs">
-                            <input type="checkbox" checked={c.take} onChange={(e) => set({ take: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
+                          <label className="flex items-start gap-2 rounded-lg bg-warn/8 p-2 text-[13px]">
+                            <input type="checkbox" checked={c.take} onChange={(e) => set({ take: e.target.checked })} className="mt-0.5 size-4 accent-[var(--accent)]" />
                             {t("import.keepManual", { before: formatGrade(change.before.grade, locale), after: formatGrade(r.grade, locale) })}
                           </label>
                         )}
@@ -228,16 +255,16 @@ export default function ImportPage() {
                   );
                 })}
               </ul>
-            </section>
+            </Card>
 
             {missing.length > 0 && (
-              <Notice title={t("import.count.missing_from_new")}>
+              <Notice tone="warning" title={t("import.count.missing_from_new")}>
                 <p className="mb-1">{t("import.missingList")}</p>
                 <ul className="num font-mono text-xs">{missing.map((m) => <li key={m.id}>{m.id}</li>)}</ul>
               </Notice>
             )}
 
-            <div className="sticky bottom-20 flex flex-wrap items-center justify-end gap-3 rounded-xl border border-line bg-surface/95 p-3 backdrop-blur md:bottom-4">
+            <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-3 rounded-xl bg-surface/95 p-3 shadow-pop backdrop-blur-md md:bottom-4">
               {toReview > 0 && <p className="flex-1 text-sm text-warn">{t("import.needsReview", { n: toReview })}</p>}
               <button type="button" className={buttonCls.primary} disabled={busy} onClick={() => void validate()}>{t("import.validate")}</button>
             </div>

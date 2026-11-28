@@ -110,7 +110,10 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
 
   // wipe
   await page.getByRole("button", { name: "Erase everything" }).first().click();
-  await page.getByRole("button", { name: "Erase everything" }).last().click();
+  // Uncommon destructive action: confirmed in a modal dialog, Cancel focused by default.
+  const dlg = page.getByRole("dialog", { name: "Erase all your data?" });
+  await dlg.waitFor({ timeout: 3000 }).catch(() => fail(`${name}: wipe dialog not shown`));
+  await dlg.getByRole("button", { name: "Erase everything" }).click();
   await page.waitForLoadState("load");
   await page.goto(`${BASE}/grades/`);
   await page.getByText("No assessments").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: wipe did not clear data`));

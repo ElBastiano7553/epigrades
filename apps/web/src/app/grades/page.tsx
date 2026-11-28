@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import type { AssessmentStatus } from "@epigrades/engine";
-import { buttonCls, gradeTone, inputCls, PageHeader } from "@/components/ui";
+import { buttonCls, Card, gradeTone, GroupLabel, inputCls, labelCls, PageHeader, PageSkeleton } from "@/components/ui";
 import { useLiveQuery } from "dexie-react-hooks";
 import { curriculumFor, semesters } from "@/features/curriculum";
 import { summariseBySubject } from "@/features/subjects";
@@ -116,12 +116,12 @@ export default function GradesPage() {
     <>
       <PageHeader title={t("grades.title")} />
 
-      <form onSubmit={submit} noValidate className="mb-10 rounded-xl border border-line bg-surface p-4 md:p-5">
-        <h2 className="mb-4 text-sm font-medium">{draft.id ? t("common.edit") : t("grades.add")}</h2>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+      <form onSubmit={submit} noValidate className="mb-10 rounded-xl bg-surface p-4 shadow-card md:p-5">
+        <h2 className="mb-4 text-[15px] font-semibold">{draft.id ? t("common.edit") : t("grades.add")}</h2>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6">
           {ecueGroups.length > 0 && (
             <div className="col-span-2 md:col-span-6">
-              <label htmlFor={ids.ecue} className="mb-1 block text-xs text-muted">{t("grades.ecue")}</label>
+              <label htmlFor={ids.ecue} className={labelCls}>{t("grades.ecue")}</label>
               <select id={ids.ecue} className={inputCls} value={draft.ecue} onChange={(e) => set({ ecue: e.target.value })}>
                 <option value="">{t("grades.ecueNone")}</option>
                 {ecueGroups.map((g) => g.ues.map((u) => (
@@ -133,29 +133,29 @@ export default function GradesPage() {
             </div>
           )}
           <div className={`col-span-2 md:col-span-2 ${draft.ecue ? "hidden" : ""}`}>
-            <label htmlFor={ids.subject} className="mb-1 block text-xs text-muted">{t("grades.subject")}</label>
+            <label htmlFor={ids.subject} className={labelCls}>{t("grades.subject")}</label>
             <input id={ids.subject} list={ids.subjects} className={inputCls} value={draft.subject} onChange={(e) => set({ subject: e.target.value })} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? "subject-err" : undefined} autoComplete="off" />
             <datalist id={ids.subjects}>{freeSubjects.map((s) => <option key={s.subjectId} value={s.subjectId} />)}</datalist>
             {err("subject")}
           </div>
           <div className="col-span-2 md:col-span-2">
-            <label htmlFor={ids.label} className="mb-1 block text-xs text-muted">{t("grades.label")}</label>
+            <label htmlFor={ids.label} className={labelCls}>{t("grades.label")}</label>
             <input id={ids.label} className={inputCls} value={draft.label} onChange={(e) => set({ label: e.target.value })} aria-invalid={!!errors.label} aria-describedby={errors.label ? "label-err" : undefined} />
             {err("label")}
           </div>
           <div className="col-span-2 md:col-span-2">
-            <label htmlFor={ids.status} className="mb-1 block text-xs text-muted">{t("grades.status")}</label>
+            <label htmlFor={ids.status} className={labelCls}>{t("grades.status")}</label>
             <select id={ids.status} className={inputCls} value={draft.status} onChange={(e) => set({ status: e.target.value as AssessmentStatus })}>
               {STATUSES.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor={ids.grade} className="mb-1 block text-xs text-muted">{t("grades.grade")}</label>
+            <label htmlFor={ids.grade} className={labelCls}>{t("grades.grade")}</label>
             <input id={ids.grade} inputMode="decimal" className={`${inputCls} num`} value={draft.grade} disabled={draft.status !== "graded"} onChange={(e) => set({ grade: e.target.value })} aria-invalid={!!errors.grade} aria-describedby={errors.grade ? "grade-err" : undefined} />
             {err("grade")}
           </div>
           <div>
-            <label htmlFor={ids.coef} className="mb-1 block text-xs text-muted">{t("grades.coefficient")}</label>
+            <label htmlFor={ids.coef} className={labelCls}>{t("grades.coefficient")}</label>
             <input id={ids.coef} inputMode="decimal" className={`${inputCls} num`} value={draft.coefficient} onChange={(e) => set({ coefficient: e.target.value })} aria-invalid={!!errors.coefficient} aria-describedby={errors.coefficient ? "coefficient-err" : undefined} />
             {err("coefficient")}
           </div>
@@ -166,40 +166,40 @@ export default function GradesPage() {
         </div>
       </form>
 
-      {list && list.length === 0 && <p className="text-sm text-muted">{t("grades.empty")}</p>}
+      {!list && <PageSkeleton label={t("common.loading")} />}
+      {list && list.length === 0 && <p className="px-1 text-sm text-muted">{t("grades.empty")}</p>}
 
-      <div className="space-y-6">
+      <div className="space-y-8">
         {subjects.map((s) => (
-          <section key={s.subjectId} aria-label={s.label} className="overflow-hidden rounded-xl border border-line bg-surface">
-            <header className="flex items-baseline justify-between gap-3 border-b border-line bg-subtle/60 px-4 py-2.5">
-              <h2 className="truncate text-sm font-medium">{s.label || t("dash.unattached.title")}</h2>
-              <p className="text-xs text-muted">
-                {t("grades.average")} <span className={`num ml-1 text-sm font-semibold ${gradeTone(s.value)}`}>{formatGrade(s.value, locale)}</span>
-              </p>
-            </header>
-            <ul className="divide-y divide-line">
-              {s.assessments.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm">{a.label}</p>
-                    <p className="text-xs text-muted">
-                      {t(`status.${a.status}`)} · {t("grades.coefficient").toLowerCase()} <span className="num">{a.coefficient === null ? t("grades.unknownCoef") : formatGrade(a.coefficient, locale)}</span> · {t(`provenance.${a.provenance}`)}
-                    </p>
-                  </div>
-                  <p className={`num w-12 text-right text-sm font-semibold ${gradeTone(a.grade)}`}>{a.status === "graded" ? formatGrade(a.grade, locale) : t("common.none")}</p>
-                  <div className="flex shrink-0 gap-1">
-                    <button type="button" className={buttonCls.ghost} onClick={() => edit(a)}>{t("common.edit")}</button>
-                    {confirmDelete === a.id ? (
-                      <button type="button" className={`${buttonCls.ghost} text-bad`} onClick={() => { void deleteAssessment(getDB(), a.id); setConfirmDelete(null); }}>
-                        {t("common.delete")} ?
-                      </button>
-                    ) : (
-                      <button type="button" className={buttonCls.ghost} onClick={() => setConfirmDelete(a.id)}>{t("common.delete")}</button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <section key={s.subjectId} aria-label={s.label}>
+            <GroupLabel action={<p className="text-[13px] text-muted">{t("grades.average")} <span className={`num ml-1 text-[15px] font-semibold ${gradeTone(s.value)}`}>{formatGrade(s.value, locale)}</span></p>}>
+              <span className="text-[15px] font-semibold text-ink">{s.label || t("dash.unattached.title")}</span>
+            </GroupLabel>
+            <Card>
+              <ul className="divide-y divide-line">
+                {s.assessments.map((a) => (
+                  <li key={a.id} className="flex items-center gap-2 py-2 pl-4 pr-2 md:gap-3">
+                    <div className="min-w-0 flex-1 py-1">
+                      <p className="truncate text-[15px] md:text-sm">{a.label}</p>
+                      <p className="text-[13px] text-muted md:text-xs">
+                        {t(`status.${a.status}`)} · {t("grades.coefficient").toLowerCase()} <span className="num">{a.coefficient === null ? t("grades.unknownCoef") : formatGrade(a.coefficient, locale)}</span> · {t(`provenance.${a.provenance}`)}
+                      </p>
+                    </div>
+                    <p className={`num w-12 shrink-0 text-right text-[15px] font-semibold ${gradeTone(a.grade)}`}>{a.status === "graded" ? formatGrade(a.grade, locale) : t("common.none")}</p>
+                    <div className="flex shrink-0">
+                      <button type="button" className={buttonCls.ghost} onClick={() => edit(a)}>{t("common.edit")}</button>
+                      {confirmDelete === a.id ? (
+                        <button type="button" className={`${buttonCls.ghost} font-medium text-bad hover:text-bad`} onClick={() => { void deleteAssessment(getDB(), a.id); setConfirmDelete(null); }}>
+                          {t("common.delete")} ?
+                        </button>
+                      ) : (
+                        <button type="button" className={buttonCls.ghost} onClick={() => setConfirmDelete(a.id)}>{t("common.delete")}</button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           </section>
         ))}
       </div>
