@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/AppShell";
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { AUTHOR, COPYRIGHT_YEAR } from "@/author";
 import "./globals.css";
 
 // Fonts are downloaded at build time and self-hosted: no request to Google at runtime.
@@ -11,6 +12,10 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "EpiGrades",
   description: "Your EPITA grades, simplified.",
+  authors: [{ name: AUTHOR }],
+  creator: AUTHOR,
+  publisher: AUTHOR,
+  other: { copyright: `© ${COPYRIGHT_YEAR} ${AUTHOR}` },
 };
 
 export const viewport: Viewport = {

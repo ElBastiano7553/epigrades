@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { Segmented } from "@/components/ui";
+import { AUTHOR, COPYRIGHT_YEAR } from "@/author";
 
 const NAV: { href: string; key: MessageKey; icon: ReactNode }[] = [
   { href: "/", key: "nav.dashboard", icon: <path d="M3 12h7V3H3zM14 21h7v-9h-7zM14 3v5h7V3zM3 21h7v-5H3z" /> },
@@ -53,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto space-y-3 px-3">
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
           <p className="text-xs leading-relaxed text-muted">{t("privacy.local")}</p>
+          <Credit label={t("credit.by")} />
         </div>
       </aside>
 
@@ -61,7 +63,21 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight"><Mark />EpiGrades</span>
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
         </header>
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-10">{children}</main>
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-10">
+          {children}
+          <footer className="mt-10 text-center md:hidden">
+            <Credit label={t("credit.by")} />
+          </footer>
+        </main>
+      </div>
+
+      {/* Authorship watermark: faint, never intercepts clicks or text selection. */}
+      <div
+        aria-hidden
+        data-watermark
+        className="pointer-events-none fixed bottom-4 right-5 z-0 hidden select-none text-[11px] font-medium tracking-wide text-ink opacity-[0.18] md:block print:block"
+      >
+        EpiGrades · {AUTHOR}
       </div>
 
       <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
@@ -78,6 +94,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
     </div>
+  );
+}
+
+function Credit({ label }: { label: string }) {
+  return (
+    <p className="text-xs text-muted" data-credit>
+      © {COPYRIGHT_YEAR} · {label} <span className="whitespace-nowrap font-medium text-ink-2">{AUTHOR}</span>
+    </p>
   );
 }
 
