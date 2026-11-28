@@ -1,0 +1,14 @@
+{
+  "name": "@epigrades/tutorial-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "remotion render src/index.ts Tutorial out/tutorial.mp4 --codec=h264 --crf=20 --audio-codec=aac --audio-bitrate=128k"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  }
+}

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-11-28 — Dernière phase : design, tutoriel vidéo, mise en ligne
+- Audit Apple Design Skill (`docs/design-audit.md`) puis système de design : jetons accessibles (contrastes ≥ 4,5:1 pour le texte), mode sombre automatique (`prefers-color-scheme`, sans réglage dans l'app), composants partagés (Card, Segmented, Badge, Skeleton, ConfirmDialog, GradeBar), cibles tactiles de 44 px et champs en 16 px sur mobile, squelettes de chargement.
+- Élément signature : barre 0–20 avec repère à 10 sous chaque UE et dans la validation du semestre. « seuil N » retiré des lignes ECUE (la note seuil n'était déjà utilisée nulle part).
+- Page Import guidée : vidéo tutoriel, trois étapes numérotées, zone de dépôt (clic ou glisser-déposer). Confirmations « Tout effacer » et « Restaurer » dans une vraie boîte de dialogue.
+- Tutoriel vidéo de 20 s (1920×1080, 30 i/s, H.264 + AAC, 3,9 Mo) à partir de vraies captures d'Auriga floutées, voix française ElevenLabs, sous-titres SRT et WebVTT. Lecteur sans lecture automatique, `preload="none"`, affiche, piste de sous-titres. Source dans `tools/tutorial-video`.
+- Smoke : vérifie les attributs du lecteur, l'absence de préchargement et la lecture réelle (durée, résolution, 3 sous-titres), plus la boîte de dialogue d'effacement. Règles académiques inchangées. Tests : 124 moteur + 26 web = 150.
+- Mise en ligne sur Cloudflare Pages : https://epigrades.pages.dev (fil « Mettre EpiGrades en ligne »).
+
 ### 2026-11-28 — Règle de validation du semestre
 - Règle confirmée par Romain : les UE ne se compensent pas, le semestre est validé avec au moins 10 dans chaque UE. Registre R6 passé en « confirmé ».
 - Moteur : `semesterValidation` (UE assurée, perdue, au-dessus/en dessous de 10 provisoirement, inconnue). Tableau de bord : « Validation du semestre » remplace « Moyenne du semestre » et l'estimation ECTS est retirée.

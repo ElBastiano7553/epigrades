@@ -8,3 +8,4 @@ coverage/
 # Real student exports must never be committed
 private/
 **/export*.csv
+apps/web/*.png

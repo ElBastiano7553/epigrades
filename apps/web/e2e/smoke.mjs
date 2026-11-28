@@ -40,6 +40,21 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   // ---- Auriga import (synthetic export, invented grades)
   const csvPath = new URL("./fixtures/auriga-synthetic.csv", import.meta.url).pathname;
   await page.goto(`${BASE}/import/`);
+  // Tutorial video: no autoplay, nothing preloaded, captions track, plays for real.
+  const video = page.locator("video");
+  const v0 = await video.evaluate((v) => ({ autoplay: v.autoplay, preload: v.preload, controls: v.controls, poster: v.poster, tracks: [...v.querySelectorAll("track")].map((t) => t.kind + ":" + t.srclang), state: v.readyState }));
+  if (v0.autoplay || v0.preload !== "none" || !v0.controls || !v0.poster.endsWith("/tutorial/auriga-export-poster.jpg") || v0.tracks.join() !== "captions:fr") fail(`${name}: video attributes ${JSON.stringify(v0)}`);
+  if (v0.state !== 0) fail(`${name}: video preloaded before play`);
+  const played = await video.evaluate(async (v) => {
+    v.muted = true;
+    await v.play();
+    await new Promise((r) => setTimeout(r, 1500));
+    const cues = v.textTracks[0]?.cues?.length ?? 0;
+    const out = { t: v.currentTime, d: v.duration, w: v.videoWidth, h: v.videoHeight, cues };
+    v.pause();
+    return out;
+  }).catch((e) => ({ error: String(e) }));
+  if (!(played.t > 0.5 && played.d > 19 && played.d <= 20.01 && played.w === 1920 && played.h === 1080 && played.cues === 3)) fail(`${name}: video playback ${JSON.stringify(played)}`);
   await page.locator('input[type="file"]').setInputFiles(csvPath);
   await page.getByText("22 évaluations").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: detection`));
   await page.getByRole("button", { name: "PC", exact: true }).click();
