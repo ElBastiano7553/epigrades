@@ -18,6 +18,11 @@ export function formatDate(iso: string, locale: Locale): string {
   return new Intl.DateTimeFormat(tag(locale), { dateStyle: "medium" }).format(new Date(iso));
 }
 
+/** Monday of a calendar week ("2027-01-25" → "25 janvier 2027"), no time-zone shift. */
+export function formatWeekOf(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(tag(locale), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+}
+
 /** Parses a number typed by the user in either "12,5" or "12.5" form. */
 export function parseUserNumber(raw: string): number | null {
   const s = raw.trim().replace(",", ".");

@@ -8,6 +8,7 @@ export * from "./import/auriga-csv";
 export * from "./import/reimport";
 export * from "./curricula/index";
 export * from "./curricula/rules";
+export * from "./curricula/calendar";
 export * from "./import/plan";
 export * from "./targets";
 export * from "./simulator";

@@ -54,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto space-y-3 px-3">
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
           <p className="text-xs leading-relaxed text-muted">{t("privacy.local")}</p>
+          <p className="text-xs leading-relaxed text-muted">{t("unofficial")}</p>
           <Credit label={t("credit.by")} />
         </div>
       </aside>
@@ -65,7 +66,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-10">
           {children}
-          <footer className="mt-10 text-center md:hidden">
+          <footer className="mt-10 space-y-2 text-center md:hidden">
+            <p className="text-xs leading-relaxed text-muted">{t("unofficial")}</p>
             <Credit label={t("credit.by")} />
           </footer>
         </main>

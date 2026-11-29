@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
-import type { Track, UEAim, UEResult } from "@epigrades/engine";
+import { upcomingRetakeWeek, type Track, type UEAim, type UEResult } from "@epigrades/engine";
 import { buttonCls, Card, GradeBar, gradeTone, GroupLabel, Notice, PageHeader, PageSkeleton, Segmented } from "@/components/ui";
 import { semesterView, semesters, subjectLabel } from "@/features/curriculum";
 import { summariseBySubject } from "@/features/subjects";
 import { aimSummary } from "@/features/aimSummary";
 import { useAssessments } from "@/features/useAssessments";
-import { formatGrade, formatRequired } from "@/i18n/format";
+import { formatGrade, formatRequired, formatWeekOf } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
@@ -44,6 +44,7 @@ export default function Dashboard() {
   const view = track ? semesterView(list, semester, track) : null;
   const legacy = summariseBySubject(list.filter((a) => a.semester === null));
   const v = view?.validation;
+  const retake = upcomingRetakeWeek(semester, new Date().toISOString().slice(0, 10));
 
   return (
     <>
@@ -88,6 +89,11 @@ export default function Dashboard() {
                 <p className="text-ink-2">
                   <span className="num text-[17px] font-semibold text-ink">{t("dash.semester.count", { n: v.atOrAbove, m: v.total })}</span>{" "}
                   <span className="text-sm text-muted">{t("dash.semester.provisional")}</span>
+                </p>
+              )}
+              {v.status === "not_reachable" && retake && (
+                <p data-testid="retake" className="mt-1 text-sm text-muted">
+                  {t("dash.semester.retake", { date: formatWeekOf(retake.weekOf, locale) })}
                 </p>
               )}
               <ul aria-hidden className="mt-4 flex gap-1.5">
