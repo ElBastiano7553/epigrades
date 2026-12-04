@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-04 — Intitulés lisibles des évaluations Auriga
+- Moteur local `labels.ts` : `CN_PC_DP_EXA_2` → « Examen 2 » sous « Dénombrement et probabilités », avec un niveau de confiance (confirmée / probable / inconnue). Aucune correspondance n'est confirmée aujourd'hui ; les abréviations non comprises (DMA, EXO, FAF hors cas connus) restent telles quelles.
+- « Mes notes » : intitulé court, mention « intitulé probable / non identifié / personnalisé », lien « Détails » (code Auriga, lecture automatique, matière, source, origine des données). Ligne de structure par matière : notées / en attente, total des coefficients d'évaluation (100 ou moins de 100), trous de numérotation « existence non confirmée ». Rien n'est créé, aucune note vide n'est comptée 0.
+- Renommage local : le champ « Évaluation » du formulaire « Modifier » renomme une évaluation Auriga sans toucher code, note, coefficient ni provenance ; conservé au rechargement, au réimport et dans la sauvegarde JSON ; « Rétablir l'intitulé automatique » dans les détails.
+- Import : intitulé lisible au-dessus du code. Tableau de bord : notes non rattachées avec matière + intitulé. Calculs, maquettes et règles inchangés. Tests : 154 moteur + 46 web, smoke ordinateur + iPhone OK.
+
 ### 2026-11-28 — Dernière phase : design, tutoriel vidéo, mise en ligne
 - Audit Apple Design Skill (`docs/design-audit.md`) puis système de design : jetons accessibles (contrastes ≥ 4,5:1 pour le texte), mode sombre automatique (`prefers-color-scheme`, sans réglage dans l'app), composants partagés (Card, Segmented, Badge, Skeleton, ConfirmDialog, GradeBar), cibles tactiles de 44 px et champs en 16 px sur mobile, squelettes de chargement.
 - Élément signature : barre 0–20 avec repère à 10 sous chaque UE et dans la validation du semestre. « seuil N » retiré des lignes ECUE (la note seuil n'était déjà utilisée nulle part).

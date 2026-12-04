@@ -292,3 +292,43 @@ export async function saveScenario(db: EpiGradesDB, s: { id?: string; name: stri
 export async function deleteScenario(db: EpiGradesDB, id: string): Promise<void> {
   await db.scenarios.delete(id);
 }
+
+// ---------------------------------------------------------------- custom labels
+
+/**
+ * Labels typed by the student for an assessment, keyed by its Auriga code.
+ * Stored in `meta` (one entry): they never touch the assessment itself, so
+ * the Auriga code, the grade, the coefficient and the provenance stay as
+ * they are, and a re-import (which never writes this key) keeps them.
+ */
+export const CUSTOM_LABELS_KEY = "labels:custom";
+export const CUSTOM_LABEL_MAX = 80;
+
+const cleanLabel = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, CUSTOM_LABEL_MAX);
+
+/** Reads custom labels, ignoring anything malformed (the value may come from a restored backup). */
+export function readCustomLabels(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v !== "string" || k.length === 0 || k.length > 200) continue;
+    const c = cleanLabel(v);
+    if (c) out[k] = c;
+  }
+  return out;
+}
+
+export async function getCustomLabels(db: EpiGradesDB): Promise<Record<string, string>> {
+  return readCustomLabels((await db.meta.get(CUSTOM_LABELS_KEY))?.value);
+}
+
+/** Sets (or, with null / empty text, removes) the custom label of one assessment. */
+export async function setCustomLabel(db: EpiGradesDB, assessmentId: string, label: string | null): Promise<void> {
+  await db.transaction("rw", db.meta, async () => {
+    const all = await getCustomLabels(db);
+    const c = label === null ? "" : cleanLabel(label);
+    if (c) all[assessmentId] = c;
+    else delete all[assessmentId];
+    await db.meta.put({ key: CUSTOM_LABELS_KEY, value: all });
+  });
+}
