@@ -223,7 +223,7 @@ export default function ImportPage() {
                         {(() => {
                           const d = describeAssessment(r.id, locale);
                           return d.confidence !== "unknown" || d.short !== d.local ? (
-                            <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium"><span className="truncate">{d.subject ? `${shortSubjectName(d.subject.name)} — ${d.short}` : d.short}</span><LabelTag kind={d.confidence} /></p>
+                            <p className="break-words text-sm font-medium">{d.subject ? `${shortSubjectName(d.subject.name)} — ${d.short}` : d.short} <LabelTag kind={d.confidence} /></p>
                           ) : null;
                         })()}
                         <p className="num truncate font-mono text-[13px] text-ink-2" title={r.id}>{r.id.split("_").slice(5).join("_") || r.id}</p>

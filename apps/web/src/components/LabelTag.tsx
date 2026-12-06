@@ -16,7 +16,7 @@ export function LabelTag({ kind }: { kind: LabelKind }) {
   const tag = TAGS[kind];
   if (!tag) return null;
   return (
-    <span data-label-kind={kind} title={t(tag.help)} className={`inline-flex shrink-0 items-center rounded px-1 py-px text-[11px] font-medium leading-4 ${tag.tone}`}>
+    <span data-label-kind={kind} title={t(tag.help)} className={`inline-flex items-center whitespace-nowrap rounded px-1 py-px align-[1px] text-[11px] font-medium leading-4 ${tag.tone}`}>
       {t(tag.text)}
       <span className="sr-only"> — {t(tag.help)}</span>
     </span>
