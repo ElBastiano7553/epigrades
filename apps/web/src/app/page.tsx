@@ -13,12 +13,15 @@ import { formatGrade, formatRequired, formatWeekOf } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
-import { setTrack } from "@/storage/repository";
+import { getCustomLabels, setTrack } from "@/storage/repository";
+import { displayLabel, fullLabel } from "@/features/assessmentLabel";
+import { LabelTag } from "@/components/LabelTag";
 import type { CurriculumUE } from "@epigrades/engine";
 
 export default function Dashboard() {
   const { t, locale } = useI18n();
   const list = useAssessments();
+  const customLabels = useLiveQuery(() => getCustomLabels(getDB()), []) ?? {};
   const tracks = useLiveQuery(async () => {
     const out: Record<string, Track | null> = {};
     for (const s of semesters) {
@@ -122,7 +125,7 @@ export default function Dashboard() {
                 <p className="mb-2">{t("dash.unattached.body")}</p>
                 <ul className="num space-y-0.5 text-xs text-ink-2">
                   {view.unattached.map((a) => (
-                    <li key={a.id}>{a.label} · {a.status === "graded" ? formatGrade(a.grade, locale) : t("import.pending")}</li>
+                    <li key={a.id}>{fullLabel(displayLabel(a, customLabels, locale))} <LabelTag kind={displayLabel(a, customLabels, locale).kind} /> · {a.status === "graded" ? formatGrade(a.grade, locale) : t("import.pending")}</li>
                   ))}
                 </ul>
               </Notice>

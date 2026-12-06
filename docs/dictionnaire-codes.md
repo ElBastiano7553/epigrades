@@ -36,3 +36,19 @@ ECUE S1 sans code observé : DDRS, IA générative, ATEXE, ATEXO, Listes et Matr
 
 ## Ajouter un code
 Ajouter le motif (jetons après `Sxx`) dans `codePatterns` de l'ECUE (`packages/engine/src/curricula/2627-S0x.ts`), incrémenter `version`, ajouter un test dans `packages/engine/test/plan.test.ts`.
+
+## Intitulés lisibles des évaluations (2026-12-04)
+Moteur local : `packages/engine/src/labels.ts` (`describeAssessment`, `subjectStructure`). Rien n'est envoyé à un service externe.
+
+| Abréviation | Intitulé affiché | Confiance | Source |
+|---|---|---|---|
+| `EXA` | Examen (+ numéro) | probable | colonne « Type d'examen » du CSV ; même lecture dans l'exemple public EPITA-Auriga-Reader (non officiel) |
+| `EXF` | Examen final | probable | hypothèse (« F » = final) |
+| `AG_ACF` + `EXO` | Expression écrite en classe | probable | README d'EPITA-Auriga-Reader (non officiel) |
+| `PR_PET` + `FAF` | TP en conditions d'examen | probable | README d'EPITA-Auriga-Reader (non officiel) |
+| `DMA`, `EXO` (hors ACF), `FAF` (hors PET) | abréviation conservée | inconnue | — |
+
+Aucune correspondance n'est « confirmée » : la seule source fiable serait la fiche de cours Auriga (Syllabi, guide Auriga p. 10), accessible uniquement connecté.
+L'étudiant peut renommer une évaluation : stocké dans `meta["labels:custom"]` (clé = code Auriga), jamais dans l'évaluation ; conservé au rechargement, au réimport et dans la sauvegarde JSON.
+
+Structure par matière : nombre de notes / en attente, total des coefficients d'évaluation identifiés (« atteint 100 » ou « moins de 100 : d'autres évaluations peuvent exister »), trous de numérotation (ex. `EXA_2` sans `EXA_1`) signalés « existence non confirmée ». Aucune évaluation n'est créée pour compléter un total.

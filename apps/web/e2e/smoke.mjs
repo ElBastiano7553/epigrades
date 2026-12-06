@@ -62,6 +62,9 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   const otherTrack = await page.getByText("Autre parcours", { exact: true }).count();
   if (otherTrack !== 2) fail(`${name}: expected 2 other-track rows, got ${otherTrack}`);
   if (await page.getByText("À vérifier", { exact: true }).count()) fail(`${name}: unexpected unknown rows`);
+  if (!(await page.getByText("Dénombrement et probabilités — Examen 1").count())) fail(`${name}: readable label in import preview`);
+  if ((await page.locator('[data-label-kind="probable"]').count()) !== 19) fail(`${name}: expected 19 probable tags in import preview`);
+  if ((await page.locator('[data-label-kind="unknown"]').count()) !== 3) fail(`${name}: expected 3 unknown tags in import preview`);
   await page.screenshot({ path: `${OUT}/${name}-import-preview.png`, fullPage: true });
   await page.getByRole("button", { name: "Valider l'import" }).click();
   await page.getByText("Import terminé : 22 ajoutée(s)").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: import result`));
@@ -109,6 +112,47 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.getByRole("button", { name: "Valider l'import" }).click();
   await page.getByText("Import terminé : 0 ajoutée(s), 0 mise(s) à jour").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: reimport result`));
 
+  // ---- Mes notes: readable labels, pending grades, coefficient structure, local rename
+  await page.goto(`${BASE}/grades/`);
+  const dp = page.getByRole("region", { name: "Dénombrement et probabilités" });
+  await dp.waitFor({ timeout: 3000 }).catch(() => fail(`${name}: DP section`));
+  const dpText = (await dp.innerText().catch(() => "")).replace(/\s+/g, " ");
+  for (const s of ["Examen 1", "Examen 2", "DMA", "Probable", "Non identifié", "En attente de note", "2 notée(s) · 1 en attente", "coefficients identifiés : 100"])
+    if (!dpText.includes(s)) fail(`${name}: DP section misses "${s}": ${dpText}`);
+  if (dpText.includes("CN_PC_DP_EXA_1")) fail(`${name}: raw code shown outside details`);
+  const oac = (await page.getByRole("region", { name: /^Outils d'analyse de circuits/ }).innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!oac.includes("coefficients identifiés : 45, moins de 100") || !oac.includes("Examen 1 absent(s) de l'export (existence non confirmée)")) fail(`${name}: OAC structure ${oac}`);
+  // Details keep the Auriga code
+  const row2 = dp.locator("li", { hasText: "Examen 2" });
+  await row2.getByRole("button", { name: "Détails" }).click();
+  const det = (await row2.getByTestId("assessment-details").innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!det.includes("2627_I_INF_FISE_S01_CN_PC_DP_EXA_2") || !det.includes("probable, non confirmé") || !det.includes("Import Auriga")) fail(`${name}: details ${det}`);
+  await page.screenshot({ path: `${OUT}/${name}-grades-labels.png`, fullPage: true });
+  // Rename (local only): grade, coefficient and provenance unchanged
+  await row2.getByRole("button", { name: "Modifier" }).click();
+  await page.getByLabel("Évaluation").fill("Partiel final");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await dp.getByText("Partiel final").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: rename not shown`));
+  const renamed = dp.locator("li", { hasText: "Partiel final" });
+  if (!(await renamed.innerText()).includes("Personnalisé")) fail(`${name}: custom marker`);
+  await page.reload();
+  await renamed.getByRole("button", { name: "Détails" }).click();
+  const det2 = (await renamed.innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!det2.includes("En attente de note") || !det2.includes("coef. 60") || !det2.includes("Import Auriga") || !det2.includes("CN_PC_DP_EXA_2")) fail(`${name}: rename changed data ${det2}`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail(`${name}: grades horizontal overflow`);
+  await page.screenshot({ path: `${OUT}/${name}-grades-renamed.png`, fullPage: true });
+  // A re-import keeps the custom label
+  await page.goto(`${BASE}/import/`);
+  await page.locator('input[type="file"]').setInputFiles(csvPath);
+  await page.getByRole("button", { name: "Valider l'import" }).click();
+  await page.getByText("Import terminé").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: 3rd import`));
+  await page.goto(`${BASE}/grades/`);
+  await page.getByText("Partiel final").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: custom label lost after re-import`));
+  // Restore the automatic label
+  await page.locator("li", { hasText: "Partiel final" }).getByRole("button", { name: "Détails" }).click();
+  await page.getByRole("button", { name: "Rétablir l'intitulé automatique" }).click();
+  await dp.locator("li", { hasText: "Examen 2" }).waitFor({ timeout: 3000 }).catch(() => fail(`${name}: reset label`));
+
   // dashboard + language switch
   await page.goto(`${BASE}/`);
   await page.getByText("14,17").first().waitFor({ timeout: 3000 }).catch(() => fail(`${name}: dashboard average missing`));
@@ -118,6 +162,13 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.reload();
   await page.getByRole("heading", { name: "Dashboard" }).waitFor({ timeout: 3000 }).catch(() => fail(`${name}: locale not persisted`));
   await page.screenshot({ path: `${OUT}/${name}-dashboard-en.png`, fullPage: true });
+
+  // English labels on "My grades", tag stays "Probable"
+  await page.goto(`${BASE}/grades/`);
+  const dpEn = (await page.getByRole("region", { name: "Dénombrement et probabilités" }).innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!dpEn.includes("Exam 1") || !dpEn.includes("Probable") || !dpEn.includes("Not identified") || !dpEn.includes("identified coefficients: 100")) fail(`${name}: EN grades ${dpEn}`);
+  await page.screenshot({ path: `${OUT}/${name}-grades-en.png`, fullPage: true });
+  await page.goto(`${BASE}/`);
 
   // horizontal overflow check
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

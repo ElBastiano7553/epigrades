@@ -15,6 +15,8 @@ import {
 import { Badge, buttonCls, Card, inputCls, Notice, PageHeader } from "@/components/ui";
 import { TutorialVideo } from "@/components/TutorialVideo";
 import { curriculumFor, sourceFor, subjectLabel } from "@/features/curriculum";
+import { describeAssessment, shortSubjectName } from "@epigrades/engine";
+import { LabelTag } from "@/components/LabelTag";
 import { formatGrade } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -218,7 +220,13 @@ export default function ImportPage() {
                   return (
                     <li key={r.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[1fr_auto_minmax(0,18rem)] md:items-center md:gap-4">
                       <div className="min-w-0">
-                        <p className="num truncate font-mono text-[13px]" title={r.id}>{r.id.split("_").slice(5).join("_") || r.id}</p>
+                        {(() => {
+                          const d = describeAssessment(r.id, locale);
+                          return d.confidence !== "unknown" || d.short !== d.local ? (
+                            <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium"><span className="truncate">{d.subject ? `${shortSubjectName(d.subject.name)} — ${d.short}` : d.short}</span><LabelTag kind={d.confidence} /></p>
+                          ) : null;
+                        })()}
+                        <p className="num truncate font-mono text-[13px] text-ink-2" title={r.id}>{r.id.split("_").slice(5).join("_") || r.id}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                           <Badge tone={MATCH_TONE[r.match]}>{t(`import.match.${r.match}` as MessageKey)}</Badge>
                           {change && change.kind !== "missing_from_new" && <span>{t(`import.change.${change.kind}` as MessageKey)}</span>}

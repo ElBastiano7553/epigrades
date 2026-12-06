@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import type { AssessmentStatus } from "@epigrades/engine";
+import { missingLabel, subjectStructure, type AssessmentStatus } from "@epigrades/engine";
 import { buttonCls, Card, gradeTone, GroupLabel, inputCls, labelCls, PageHeader, PageSkeleton } from "@/components/ui";
 import { useLiveQuery } from "dexie-react-hooks";
 import { curriculumFor, semesters } from "@/features/curriculum";
@@ -11,7 +11,9 @@ import { formatGrade, parseUserNumber } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
-import { deleteAssessment, saveManual } from "@/storage/repository";
+import { deleteAssessment, getCustomLabels, saveManual, setCustomLabel } from "@/storage/repository";
+import { displayLabel, fullLabel, type DisplayLabel } from "@/features/assessmentLabel";
+import { LabelTag } from "@/components/LabelTag";
 import type { StoredAssessment } from "@/storage/schema";
 
 const STATUSES: AssessmentStatus[] = ["graded", "awaiting_grade", "upcoming", "absent", "cancelled"];
@@ -25,6 +27,8 @@ interface Draft {
   status: AssessmentStatus;
   grade: string;
   coefficient: string;
+  /** Auriga assessment: the label field renames it locally (custom label), it never edits the code. */
+  auriga?: { label: string; grade: string; coefficient: string; status: AssessmentStatus; ecue: string };
 }
 
 const empty: Draft = { ecue: "", subject: "", label: "", status: "graded", grade: "", coefficient: "1" };
@@ -49,6 +53,9 @@ export default function GradesPage() {
   const [errors, setErrors] = useState<Errors>({});
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [openDetails, setOpenDetails] = useState<string | null>(null);
+  const custom = useLiveQuery(() => getCustomLabels(getDB()), []) ?? {};
+  const labelOf = (a: StoredAssessment) => displayLabel(a, custom, locale);
   const ids = { subject: useId(), label: useId(), status: useId(), grade: useId(), coef: useId(), subjects: useId(), ecue: useId() };
 
   const subjects = list ? summariseBySubject(list) : [];
@@ -73,13 +80,24 @@ export default function GradesPage() {
     if (Object.keys(v.errors).length > 0 || saving) return;
     setSaving(true);
     try {
+    if (draft.id && draft.auriga) {
+      // Renaming never touches the assessment: it is stored apart, keyed by the Auriga code.
+      const o = draft.auriga;
+      const label = draft.label.trim();
+      if (label !== o.label) await setCustomLabel(getDB(), draft.id, label);
+      const valuesChanged = draft.grade !== o.grade || draft.coefficient !== o.coefficient || draft.status !== o.status || draft.ecue !== o.ecue;
+      if (!valuesChanged) {
+        setDraft({ ...empty });
+        return;
+      }
+    }
     const group = draft.ecue ? ecueGroups.find((g) => draft.ecue.startsWith(`${g.semester}.`)) : undefined;
     await saveManual(getDB(), {
       ...(draft.id ? { id: draft.id } : {}),
       curriculum: group?.ref ?? null,
       semester: group?.semester ?? null,
       subjectId: draft.ecue || draft.subject.trim(),
-      label: draft.label.trim(),
+      label: draft.auriga ? (list?.find((x) => x.id === draft.id)?.label ?? draft.label.trim()) : draft.label.trim(),
       coefficient: v.coefficient,
       status: draft.status,
       grade: draft.status === "graded" ? v.grade : null,
@@ -93,14 +111,19 @@ export default function GradesPage() {
   function edit(a: StoredAssessment) {
     setErrors({});
     const isEcue = a.semester !== null && a.subjectId !== null;
-    setDraft({
-      id: a.id,
+    const d = labelOf(a);
+    const fields = {
       ecue: isEcue ? (a.subjectId ?? "") : "",
-      subject: isEcue ? "" : (a.subjectId ?? ""),
-      label: a.label,
       status: a.status,
       grade: a.grade === null ? "" : String(a.grade),
       coefficient: a.coefficient === null ? "" : String(a.coefficient),
+    };
+    setDraft({
+      id: a.id,
+      ...fields,
+      subject: isEcue ? "" : (a.subjectId ?? ""),
+      label: d.code ? d.text : a.label,
+      ...(d.code ? { auriga: { ...fields, label: d.text } } : {}),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -142,6 +165,7 @@ export default function GradesPage() {
             <label htmlFor={ids.label} className={labelCls}>{t("grades.label")}</label>
             <input id={ids.label} className={inputCls} value={draft.label} onChange={(e) => set({ label: e.target.value })} aria-invalid={!!errors.label} aria-describedby={errors.label ? "label-err" : undefined} />
             {err("label")}
+            {draft.auriga && <p className="mt-1 text-xs text-muted">{t("label.renameHint")}</p>}
           </div>
           <div className="col-span-2 md:col-span-2">
             <label htmlFor={ids.status} className={labelCls}>{t("grades.status")}</label>
@@ -175,14 +199,26 @@ export default function GradesPage() {
             <GroupLabel action={<p className="text-[13px] text-muted">{t("grades.average")} <span className={`num ml-1 text-[15px] font-semibold ${gradeTone(s.value)}`}>{formatGrade(s.value, locale)}</span></p>}>
               <span className="text-[15px] font-semibold text-ink">{s.label || t("dash.unattached.title")}</span>
             </GroupLabel>
+            {s.subjectId !== "" && <StructureLine items={s.assessments} />}
             <Card>
               <ul className="divide-y divide-line">
-                {s.assessments.map((a) => (
-                  <li key={a.id} className="flex items-center gap-2 py-2 pl-4 pr-2 md:gap-3">
+                {sortForDisplay(s.assessments).map((a) => {
+                  const d = labelOf(a);
+                  const open = openDetails === a.id;
+                  return (
+                  <li key={a.id} className="py-2 pl-4 pr-2">
+                    <div className="flex items-center gap-2 md:gap-3">
                     <div className="min-w-0 flex-1 py-1">
-                      <p className="truncate text-[15px] md:text-sm">{a.label}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-[15px] md:text-sm" title={d.code ?? undefined}>
+                        <span className="truncate">{s.subjectId === "" ? fullLabel(d) : d.text}</span>
+                        <LabelTag kind={d.kind} />
+                      </p>
                       <p className="text-[13px] text-muted md:text-xs">
-                        {t(`status.${a.status}`)} · {t("grades.coefficient").toLowerCase()} <span className="num">{a.coefficient === null ? t("grades.unknownCoef") : formatGrade(a.coefficient, locale)}</span> · {t(`provenance.${a.provenance}`)}
+                        {t(`status.${a.status}`)} · {a.coefficient === null ? t("grades.unknownCoef") : <span className="num">{t("dash.coef", { n: formatGrade(a.coefficient, locale) })}</span>}
+                        {" · "}
+                        <button type="button" className="underline decoration-line underline-offset-2 hover:text-ink" aria-expanded={open} aria-controls={`det-${a.id}`} onClick={() => setOpenDetails(open ? null : a.id)}>
+                          {t(open ? "label.hideDetails" : "label.details")}
+                        </button>
                       </p>
                     </div>
                     <p className={`num w-12 shrink-0 text-right text-[15px] font-semibold ${gradeTone(a.grade)}`}>{a.status === "graded" ? formatGrade(a.grade, locale) : t("common.none")}</p>
@@ -196,13 +232,72 @@ export default function GradesPage() {
                         <button type="button" className={buttonCls.ghost} onClick={() => setConfirmDelete(a.id)}>{t("common.delete")}</button>
                       )}
                     </div>
+                    </div>
+                    {open && <Details id={`det-${a.id}`} a={a} d={d} />}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </Card>
           </section>
         ))}
       </div>
     </>
+  );
+}
+
+/** Auriga codes in code order (DMA, EXA_1, EXA_2…), manual entries after, newest first. */
+function sortForDisplay(list: readonly StoredAssessment[]): StoredAssessment[] {
+  const manual = (a: StoredAssessment) => a.id.startsWith("manual:");
+  return [...list].sort((a, b) => {
+    if (manual(a) !== manual(b)) return manual(a) ? 1 : -1;
+    if (manual(a)) return b.updatedAt.localeCompare(a.updatedAt);
+    return a.id.localeCompare(b.id, "en", { numeric: true });
+  });
+}
+
+/** One discreet line under a subject made of Auriga assessments: counts, coefficient total, numbering gaps. */
+function StructureLine({ items }: { items: readonly StoredAssessment[] }) {
+  const { t, locale } = useI18n();
+  const auriga = items.filter((a) => !a.id.startsWith("manual:"));
+  if (auriga.length === 0) return null;
+  const st = subjectStructure(auriga);
+  const parts = [t("structure.counts", { graded: st.graded, pending: st.withoutGrade })];
+  if (st.totalState === "reaches_100") parts.push(t("structure.reaches100"));
+  else if (st.totalState === "below_100") parts.push(t("structure.below100", { total: formatGrade(st.total, locale) }));
+  else if (st.totalState === "above_100") parts.push(t("structure.above100", { total: formatGrade(st.total, locale) }));
+  if (st.unknownCoefficients > 0) parts.push(t("structure.unknownCoef", { n: st.unknownCoefficients }));
+  const pattern = displayLabel(auriga[0]!, {}, locale).auto?.subject?.pattern ?? null;
+  const missing = st.possiblyMissing.map((m) => missingLabel(m, pattern, locale));
+  return (
+    <p data-testid="structure-line" className="-mt-1 mb-2 px-1 text-[13px] text-muted md:text-xs">
+      {parts.join(" · ")}
+      {missing.length > 0 && <><br />{t("structure.missing", { list: missing.join(", ") })}</>}
+    </p>
+  );
+}
+
+function Details({ id, a, d }: { id: string; a: StoredAssessment; d: DisplayLabel }) {
+  const { t } = useI18n();
+  const row = (k: MessageKey, v: React.ReactNode) => (
+    <div className="grid grid-cols-[7.5rem_1fr] gap-2 md:grid-cols-[9rem_1fr]">
+      <dt className="text-muted">{t(k)}</dt>
+      <dd className="min-w-0 break-words">{v}</dd>
+    </div>
+  );
+  const auto = d.auto;
+  return (
+    <dl id={id} data-testid="assessment-details" className="mb-1 mt-1 space-y-1 rounded-lg bg-canvas px-3 py-2 text-[13px] md:text-xs">
+      {d.code && row("label.code", <code className="font-mono break-all">{d.code}</code>)}
+      {auto && row("label.auto", auto.confidence === "unknown" ? t("label.auto.unknown") : t("label.auto.probable", { text: auto.short }))}
+      {auto?.subject && row("label.subject", t("label.subject.probable", { name: auto.subject.name, pattern: auto.subject.pattern }))}
+      {auto && auto.sources.length > 0 && row("label.source", auto.sources.map((s) => s.note ?? s.document).join(" "))}
+      {row("label.data", t(`provenance.${a.provenance}`))}
+      {d.kind === "custom" && (
+        <div className="pt-1">
+          <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => void setCustomLabel(getDB(), a.id, null)}>{t("label.reset")}</button>
+        </div>
+      )}
+    </dl>
   );
 }
