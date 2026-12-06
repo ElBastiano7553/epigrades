@@ -140,6 +140,11 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   const det2 = (await renamed.innerText().catch(() => "")).replace(/\s+/g, " ");
   if (!det2.includes("En attente de note") || !det2.includes("coef. 60") || !det2.includes("Import Auriga") || !det2.includes("CN_PC_DP_EXA_2")) fail(`${name}: rename changed data ${det2}`);
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail(`${name}: grades horizontal overflow`);
+  // Every assessment name stays fully readable (no ellipsis), on phone too.
+  const cut = await page.evaluate(() => [...document.querySelectorAll('[data-testid="assessment-label"]')].filter((p) => p.scrollWidth > p.clientWidth + 1 || getComputedStyle(p).textOverflow === "ellipsis").map((p) => p.textContent));
+  if (cut.length) fail(`${name}: truncated assessment names ${cut.join(" | ")}`);
+  const narrow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="assessment-label"]')].filter((p) => p.getBoundingClientRect().width < 90).length);
+  if (narrow) fail(`${name}: ${narrow} assessment names squeezed under 90px`);
   await page.screenshot({ path: `${OUT}/${name}-grades-renamed.png`, fullPage: true });
   // A re-import keeps the custom label
   await page.goto(`${BASE}/import/`);

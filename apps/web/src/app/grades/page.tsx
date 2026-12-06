@@ -209,9 +209,8 @@ export default function GradesPage() {
                   <li key={a.id} className="py-2 pl-4 pr-2">
                     <div className="flex items-center gap-2 md:gap-3">
                     <div className="min-w-0 flex-1 py-1">
-                      <p className="flex min-w-0 items-center gap-1.5 text-[15px] md:text-sm" title={d.code ?? undefined}>
-                        <span className="truncate">{s.subjectId === "" ? fullLabel(d) : d.text}</span>
-                        <LabelTag kind={d.kind} />
+                      <p data-testid="assessment-label" className="break-words text-[15px] md:text-sm" title={d.code ?? undefined}>
+                        {s.subjectId === "" ? fullLabel(d) : d.text} <LabelTag kind={d.kind} />
                       </p>
                       <p className="text-[13px] text-muted md:text-xs">
                         {t(`status.${a.status}`)} · {a.coefficient === null ? t("grades.unknownCoef") : <span className="num">{t("dash.coef", { n: formatGrade(a.coefficient, locale) })}</span>}
