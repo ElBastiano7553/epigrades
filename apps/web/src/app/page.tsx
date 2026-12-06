@@ -15,6 +15,7 @@ import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
 import { getCustomLabels, setTrack } from "@/storage/repository";
 import { displayLabel, fullLabel } from "@/features/assessmentLabel";
+import { LabelTag } from "@/components/LabelTag";
 import type { CurriculumUE } from "@epigrades/engine";
 
 export default function Dashboard() {
@@ -124,7 +125,7 @@ export default function Dashboard() {
                 <p className="mb-2">{t("dash.unattached.body")}</p>
                 <ul className="num space-y-0.5 text-xs text-ink-2">
                   {view.unattached.map((a) => (
-                    <li key={a.id}>{fullLabel(displayLabel(a, customLabels, locale))} · {a.status === "graded" ? formatGrade(a.grade, locale) : t("import.pending")}</li>
+                    <li key={a.id}>{fullLabel(displayLabel(a, customLabels, locale))} <LabelTag kind={displayLabel(a, customLabels, locale).kind} /> · {a.status === "graded" ? formatGrade(a.grade, locale) : t("import.pending")}</li>
                   ))}
                 </ul>
               </Notice>

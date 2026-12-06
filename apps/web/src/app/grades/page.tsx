@@ -13,6 +13,7 @@ import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
 import { deleteAssessment, getCustomLabels, saveManual, setCustomLabel } from "@/storage/repository";
 import { displayLabel, fullLabel, type DisplayLabel } from "@/features/assessmentLabel";
+import { LabelTag } from "@/components/LabelTag";
 import type { StoredAssessment } from "@/storage/schema";
 
 const STATUSES: AssessmentStatus[] = ["graded", "awaiting_grade", "upcoming", "absent", "cancelled"];
@@ -208,10 +209,12 @@ export default function GradesPage() {
                   <li key={a.id} className="py-2 pl-4 pr-2">
                     <div className="flex items-center gap-2 md:gap-3">
                     <div className="min-w-0 flex-1 py-1">
-                      <p className="truncate text-[15px] md:text-sm" title={d.code ?? undefined}>{s.subjectId === "" ? fullLabel(d) : d.text}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-[15px] md:text-sm" title={d.code ?? undefined}>
+                        <span className="truncate">{s.subjectId === "" ? fullLabel(d) : d.text}</span>
+                        <LabelTag kind={d.kind} />
+                      </p>
                       <p className="text-[13px] text-muted md:text-xs">
                         {t(`status.${a.status}`)} · {a.coefficient === null ? t("grades.unknownCoef") : <span className="num">{t("dash.coef", { n: formatGrade(a.coefficient, locale) })}</span>}
-                        {kindHint(d) && <> · <span className={d.kind === "unknown" ? "text-warn" : undefined}>{t(kindHint(d)!)}</span></>}
                         {" · "}
                         <button type="button" className="underline decoration-line underline-offset-2 hover:text-ink" aria-expanded={open} aria-controls={`det-${a.id}`} onClick={() => setOpenDetails(open ? null : a.id)}>
                           {t(open ? "label.hideDetails" : "label.details")}
@@ -241,13 +244,6 @@ export default function GradesPage() {
       </div>
     </>
   );
-}
-
-function kindHint(d: DisplayLabel): MessageKey | null {
-  if (d.kind === "probable") return "label.probable";
-  if (d.kind === "unknown") return "label.unknown";
-  if (d.kind === "custom") return "label.custom";
-  return null;
 }
 
 /** Auriga codes in code order (DMA, EXA_1, EXA_2…), manual entries after, newest first. */

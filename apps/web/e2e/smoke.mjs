@@ -62,6 +62,9 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   const otherTrack = await page.getByText("Autre parcours", { exact: true }).count();
   if (otherTrack !== 2) fail(`${name}: expected 2 other-track rows, got ${otherTrack}`);
   if (await page.getByText("À vérifier", { exact: true }).count()) fail(`${name}: unexpected unknown rows`);
+  if (!(await page.getByText("Dénombrement et probabilités — Examen 1").count())) fail(`${name}: readable label in import preview`);
+  if ((await page.locator('[data-label-kind="probable"]').count()) !== 19) fail(`${name}: expected 19 probable tags in import preview`);
+  if ((await page.locator('[data-label-kind="unknown"]').count()) !== 3) fail(`${name}: expected 3 unknown tags in import preview`);
   await page.screenshot({ path: `${OUT}/${name}-import-preview.png`, fullPage: true });
   await page.getByRole("button", { name: "Valider l'import" }).click();
   await page.getByText("Import terminé : 22 ajoutée(s)").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: import result`));
@@ -114,7 +117,7 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   const dp = page.getByRole("region", { name: "Dénombrement et probabilités" });
   await dp.waitFor({ timeout: 3000 }).catch(() => fail(`${name}: DP section`));
   const dpText = (await dp.innerText().catch(() => "")).replace(/\s+/g, " ");
-  for (const s of ["Examen 1", "Examen 2", "DMA", "intitulé probable", "intitulé non identifié", "En attente de note", "2 notée(s) · 1 en attente", "coefficients identifiés : 100"])
+  for (const s of ["Examen 1", "Examen 2", "DMA", "Probable", "Non identifié", "En attente de note", "2 notée(s) · 1 en attente", "coefficients identifiés : 100"])
     if (!dpText.includes(s)) fail(`${name}: DP section misses "${s}": ${dpText}`);
   if (dpText.includes("CN_PC_DP_EXA_1")) fail(`${name}: raw code shown outside details`);
   const oac = (await page.getByRole("region", { name: /^Outils d'analyse de circuits/ }).innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -131,7 +134,7 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await dp.getByText("Partiel final").waitFor({ timeout: 3000 }).catch(() => fail(`${name}: rename not shown`));
   const renamed = dp.locator("li", { hasText: "Partiel final" });
-  if (!(await renamed.innerText()).includes("intitulé personnalisé")) fail(`${name}: custom marker`);
+  if (!(await renamed.innerText()).includes("Personnalisé")) fail(`${name}: custom marker`);
   await page.reload();
   await renamed.getByRole("button", { name: "Détails" }).click();
   const det2 = (await renamed.innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -159,6 +162,13 @@ for (const [name, ctxOpts] of [["desktop", { viewport: { width: 1280, height: 80
   await page.reload();
   await page.getByRole("heading", { name: "Dashboard" }).waitFor({ timeout: 3000 }).catch(() => fail(`${name}: locale not persisted`));
   await page.screenshot({ path: `${OUT}/${name}-dashboard-en.png`, fullPage: true });
+
+  // English labels on "My grades", tag stays "Probable"
+  await page.goto(`${BASE}/grades/`);
+  const dpEn = (await page.getByRole("region", { name: "Dénombrement et probabilités" }).innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!dpEn.includes("Exam 1") || !dpEn.includes("Probable") || !dpEn.includes("Not identified") || !dpEn.includes("identified coefficients: 100")) fail(`${name}: EN grades ${dpEn}`);
+  await page.screenshot({ path: `${OUT}/${name}-grades-en.png`, fullPage: true });
+  await page.goto(`${BASE}/`);
 
   // horizontal overflow check
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
