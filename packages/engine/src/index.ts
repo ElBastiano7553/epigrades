@@ -14,3 +14,6 @@ export * from "./targets";
 export * from "./simulator";
 export * from "./validation";
 export * from "./labels";
+export * from "./official";
+export { REFERENTIAL_S01_PC } from "./curricula/2627-S01-PC-evaluations";
+export { getReferential, REFERENTIALS } from "./curricula/referentials";

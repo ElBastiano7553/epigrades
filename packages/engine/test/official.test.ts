@@ -1,0 +1,320 @@
+/**
+ * Official referential S1 PC, Auriga links and strict calculations (design V2).
+ * Every expected value is computed by hand in a comment. Grades are INVENTED.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  computeEcue,
+  evaluationFingerprint,
+  findOfficialEvaluation,
+  indicativeUEAverage,
+  linkAuriga,
+  replacedSimulationKeys,
+  requiredFor,
+  resolveLinks,
+  REFERENTIAL_S01_PC as REF,
+  getReferential,
+  type LinkDecision,
+  type OfficialEcue,
+  type RealAssessment,
+  type Referential,
+} from "../src/index";
+
+const P = "2627_I_INF_FISE_S01_";
+const ecue = (id: string) => REF.ecues.find((e) => e.subjectId === id)!;
+const graded = (code: string, grade: number, coefficient: number | null = null): RealAssessment => ({ id: P + code, subjectId: null, coefficient, status: "graded", grade });
+const pending = (code: string, coefficient: number | null = null): RealAssessment => ({ id: P + code, subjectId: null, coefficient, status: "awaiting_grade", grade: null });
+
+function compute(e: OfficialEcue, as: RealAssessment[], sims: Record<string, number> = {}, decisions: LinkDecision[] = [], ref: Referential = REF) {
+  const links = resolveLinks(as, decisions, ref);
+  return computeEcue(e, { assessments: as, links, simulations: sims });
+}
+
+describe("referential S1 PC", () => {
+  it("has the 22 ECUE of S1 PC and stays identical to the documented JSON", () => {
+    expect(REF.ecues).toHaveLength(22);
+    expect(REF.version).toBe("2026-12-13.2");
+    expect(getReferential("S01")).toBe(REF);
+    expect(getReferential("S02")).toBeNull(); // D1: no S2 referential
+    const json = JSON.parse(readFileSync(fileURLToPath(new URL("../../../docs/refonte-academique/referentiel-S01-PC.json", import.meta.url)), "utf8"));
+    expect(json.version).toBe(REF.version);
+    for (const j of json.ecues) {
+      const e = ecue(j.id);
+      expect(e.reliability).toBe(j.reliability);
+      expect(e.officialCode).toBe(j.officialCode ?? null);
+      expect(e.evaluations.map((x) => [x.rank, x.code, x.label, x.description, x.weightPct])).toEqual(
+        j.evaluations.map((x: { rank: number; code: string; label: string; description: string; weightPct: number | null }) => [x.rank, x.code, x.label, x.description, x.weightPct]),
+      );
+    }
+  });
+
+  it("documented ECUE sum to 100 %, IAG keeps unknown weights, reliabilities as decided", () => {
+    const documented = REF.ecues.filter((e) => e.reliability === "documented");
+    expect(documented).toHaveLength(18); // 22 − IAG − MECA − CDSF ×2
+    for (const e of documented) expect(e.evaluations.reduce((s, x) => s + (x.weightPct ?? NaN), 0)).toBeCloseTo(100, 9);
+    const iag = ecue("S01.AG.IAG");
+    expect(iag.reliability).toBe("incomplete");
+    expect(iag.evaluations.map((x) => [x.label, x.weightPct])).toEqual([["Oral", null], ["Devoir maison (DM)", null]]);
+    expect(ecue("S01.CN.MECA").reliability).toBe("contradictory");
+    expect(ecue("S01.CDSF.PIL").reliability).toBe("information_only");
+    expect(ecue("S01.CDSF.CON").reliability).toBe("information_only");
+    // Retakes at 0 % (D7): PET rank 4, C rank 1.
+    expect(REF.ecues.flatMap((e) => e.evaluations).filter((x) => x.retake).map((x) => [x.key, x.weightPct])).toEqual([["S01.PR.PET#4", 0], ["S01.PR.CB#1", 0]]);
+    // Keys are unique.
+    const keys = REF.ecues.flatMap((e) => e.evaluations.map((x) => x.key));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("Auriga links (matrix, synthetic codes and coefficients of the real export)", () => {
+  const rows: [string, number, string, string | null][] = [
+    ["AG_ACF_EXO_1", 30, "confirmed", "S01.AG.ACF#1"],
+    ["CN_TAA_DMA", 30, "confirmed", "S01.CN.TAA#1"],
+    ["CN_TAA_EXF", 70, "confirmed", "S01.CN.TAA#2"],
+    ["CN_PC_OBM_EXA_3", 60, "confirmed", "S01.CN.OBM#3"],
+    ["CN_PC_DP_EXA_1", 20, "confirmed", "S01.CN.DP#1"],
+    ["CN_PC_DP_EXA_2", 60, "confirmed", "S01.CN.DP#2"],
+    ["CN_PC_DP_DMA", 20, "confirmed", "S01.CN.DP#3"],
+    ["PI_ADP_EXA", 10, "confirmed", "S01.PI.ADP#1"],
+    ["PI_MDT_EXF", 100, "confirmed", "S01.PI.MDT#1"],
+    ["PI_GDG_EXF", 100, "confirmed", "S01.PI.GDG#1"],
+    ["PR_CAML_EXF", 70, "confirmed", "S01.PR.CAML#1"],
+    ["PR_CAML_EXA", 30, "confirmed", "S01.PR.CAML#2"],
+    ["PR_PET_FAF", 20, "confirmed", "S01.PR.PET#1"],
+    ["PR_PET_EXO", 20, "confirmed", "S01.PR.PET#2"],
+    ["PR_PET_EXF_1", 60, "confirmed", "S01.PR.PET#3"],
+    ["PR_NUM_EXA_2", 90, "confirmed", "S01.PR.NUM#2"],
+    ["CN_OAC_EXA_2", 45, "twin_order", "S01.CN.OAC#3"], // D5: 2nd of the two identical EXA 45 % (ranks 2, 3)
+    ["CN_PC_OBM_EXA_1", 20, "proposed", "S01.CN.OBM#1"], // D5: two EXA 20 % with different descriptions
+    ["CN_PC_OBM_EXA_2", 20, "proposed", "S01.CN.OBM#2"],
+    ["PR_NUM_EXA_1", 10, "proposed", "S01.PR.NUM#1"], // D6: EXA code, weight of the DMA 10 %
+    ["CN_PC_MECA_EXA_2", 40, "contradiction", null], // D3: sheet says 45 %
+    ["CN_PA_ASF_EXA_3", 40, "out_of_scope", null], // D11
+    ["CN_PA_GEO_EXA_2", 50, "out_of_scope", null],
+    ["CN_PA_SEM_EXA_1", 40, "out_of_scope", null],
+    ["CN_PA_SEM_EXA_2", 60, "out_of_scope", null],
+  ];
+  it.each(rows)("%s (%d) → %s", (code, coef, kind, key) => {
+    const l = linkAuriga(P + code, coef, REF);
+    expect(l.kind).toBe(kind);
+    expect(l.officialKey).toBe(key);
+  });
+
+  it("counts match the evaluation matrix: 16 confirmed, 1 twin, 3 proposed, 1 contradiction, 4 PA", () => {
+    const kinds = rows.map(([c, w]) => linkAuriga(P + c, w, REF).kind);
+    const count = (k: string) => kinds.filter((x) => x === k).length;
+    expect([count("confirmed"), count("twin_order"), count("proposed"), count("contradiction"), count("out_of_scope")]).toEqual([16, 1, 3, 1, 4]);
+  });
+
+  it("never links IAG, CDSF, unknown codes or malformed suffixes", () => {
+    expect(linkAuriga(`${P}CDSF_PRJ`, 100, REF).kind).toBe("information_only");
+    expect(linkAuriga(`${P}XX_YY_EXA`, 100, REF).kind).toBe("unknown");
+    expect(linkAuriga(`${P}CN_PC_DP_EXA_X`, 20, REF).kind).toBe("unknown");
+    expect(linkAuriga(`${P}CN_PC_DP_ZZZ`, 20, REF).kind).toBe("unknown");
+    // OBM EXA 20 without a rank cannot pick between the two: unknown.
+    expect(linkAuriga(`${P}CN_PC_OBM_EXA`, 20, REF).kind).toBe("unknown");
+    // A prefix of another code does not match (PR_C vs PR_CAML).
+    expect(linkAuriga(`${P}PR_CAML_EXA`, 30, REF).subjectId).toBe("S01.PR.CAML");
+    expect(linkAuriga(`${P}PR_C_EXF`, 60, REF).officialKey).toBe("S01.PR.CB#3");
+  });
+});
+
+describe("decisions and resolution", () => {
+  const obm1 = graded("CN_PC_OBM_EXA_1", 12, 20);
+  const fp = (key: string) => evaluationFingerprint(findOfficialEvaluation(REF, key)!.evaluation);
+  const decide = (id: string, key: string, decision: "confirmed" | "rejected", fingerprint = fp(key)): LinkDecision => ({ assessmentId: id, officialKey: key, decision, fingerprint, referentialVersion: REF.version, at: "2026-12-13T00:00:00Z" });
+
+  it("a proposal counts only after confirmation; rejection keeps it out", () => {
+    expect(resolveLinks([obm1], [], REF).get(obm1.id)).toMatchObject({ kind: "proposed", effective: false, decision: null });
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#1", "confirmed")], REF).get(obm1.id)).toMatchObject({ effective: true, decision: "confirmed" });
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#1", "rejected")], REF).get(obm1.id)).toMatchObject({ effective: false, decision: "rejected" });
+  });
+
+  it("a decision is never moved to another evaluation (other key or changed evaluation)", () => {
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#2", "confirmed")], REF).get(obm1.id)!.effective).toBe(false);
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#1", "confirmed", "stale")], REF).get(obm1.id)!.effective).toBe(false);
+    // Confirming an automatic or contradictory link changes nothing.
+    const meca = graded("CN_PC_MECA_EXA_2", 15, 40);
+    expect(resolveLinks([meca], [decide(meca.id, "S01.CN.MECA#1", "confirmed")], REF).get(meca.id)!.effective).toBe(false);
+  });
+
+  it("a manual entry counts only once attached by the student", () => {
+    const m: RealAssessment = { id: "manual:1", subjectId: "S01.CN.DP", coefficient: 60, status: "graded", grade: 9 };
+    expect(resolveLinks([m], [], REF).get(m.id)).toMatchObject({ kind: "manual", effective: false });
+    expect(resolveLinks([m], [decide(m.id, "S01.CN.DP#2", "confirmed")], REF).get(m.id)).toMatchObject({ kind: "manual", effective: true, officialKey: "S01.CN.DP#2" });
+  });
+
+  it("two real grades on one evaluation: neither counts (duplicate)", () => {
+    const m: RealAssessment = { id: "manual:1", subjectId: "S01.CN.DP", coefficient: 60, status: "graded", grade: 9 };
+    const a = graded("CN_PC_DP_EXA_2", 11, 60);
+    const r = resolveLinks([m, a], [decide(m.id, "S01.CN.DP#2", "confirmed")], REF);
+    expect([r.get(m.id)!.kind, r.get(a.id)!.kind]).toEqual(["duplicate", "duplicate"]);
+    expect(r.get(a.id)!.effective).toBe(false);
+  });
+});
+
+describe("ECUE calculations", () => {
+  const dp = ecue("S01.CN.DP"); // #1 EXA 20 %, #2 EXA 60 %, #3 DMA 20 %
+  const dpRows = [graded("CN_PC_DP_EXA_1", 15, 20), graded("CN_PC_DP_DMA", 12, 20), pending("CN_PC_DP_EXA_2", 60)];
+
+  it("provisional average, bounds and single required grade", () => {
+    const c = compute(dp, dpRows);
+    // (20×15 + 20×12) / 40 = 540 / 40 = 13.5
+    expect(c.average).toEqual({ value: 13.5, final: false, reason: null });
+    // min = 0.2×15 + 0.2×12 = 5.4 ; max = 5.4 + 20×0.6 = 17.4
+    expect(c.bounds!.min).toBeCloseTo(5.4, 12);
+    expect(c.bounds!.max).toBeCloseTo(17.4, 12);
+    expect(c.status).toBeNull();
+    expect(c.remaining).toBe(1);
+    // (10 − 5.4) / 0.6 = 7.666…
+    const r = requiredFor(c, "S01.CN.DP#2");
+    expect(r.kind).toBe("single");
+    if (r.kind === "single") {
+      expect(r.required.kind).toBe("needed");
+      expect(r.required.value).toBeCloseTo(23 / 3, 12);
+    }
+  });
+
+  it("simulations never count in the provisional average nor in the guarantee", () => {
+    const rows = [graded("CN_PC_DP_EXA_1", 15, 20), pending("CN_PC_DP_EXA_2", 60)];
+    const c = compute(dp, rows, { "S01.CN.DP#2": 20, "S01.CN.DP#3": 20 });
+    expect(c.average.value).toBe(15);
+    // min stays 0.2×15 = 3 even with 20 simulated everywhere.
+    expect(c.bounds!.min).toBeCloseTo(3, 12);
+    expect(c.status).toBeNull();
+    // With simulations: 3 + 0.6×20 + 0.2×20 = 19 (details only).
+    expect(c.withSimulations).toBeCloseTo(19, 12);
+    expect(c.evaluations.map((v) => v.state)).toEqual(["R", "S", "S"]);
+  });
+
+  // Synthetic sheet 30 / 30 / 40 % for the example of the specification.
+  const ex: OfficialEcue = {
+    subjectId: "S01.T.EX", officialCode: `${P}T_EX`, officialTitle: "Exemple", document: null, threshold: null, reliability: "documented",
+    evaluations: [30, 30, 40].map((w, i) => ({ key: `S01.T.EX#${i + 1}`, rank: i + 1, code: `E${i + 1}`, label: `E${i + 1}`, description: "", weightPct: w, retake: false, source: { document: "x", page: 1 } })),
+  };
+  const exRef: Referential = { ...REF, ecues: [ex] };
+
+  it("specification example: 12 real, 14 simulated → 5.5 needed on the third", () => {
+    const c = compute(ex, [graded("T_EX_E1", 12, 30)], { "S01.T.EX#2": 14 }, [], exRef);
+    // B = 0.3×12 + 0.3×14 = 7.8 ; x = (10 − 7.8) / 0.4 = 5.5
+    const r = requiredFor(c, "S01.T.EX#3");
+    expect(r).toMatchObject({ kind: "single", simulated: ["S01.T.EX#2"] });
+    if (r.kind === "single") expect(r.required.value).toBeCloseTo(5.5, 12);
+    // Changing the simulation recomputes at once: 18 → (10 − 3.6 − 5.4) / 0.4 = 2.5
+    const r2 = requiredFor(compute(ex, [graded("T_EX_E1", 12, 30)], { "S01.T.EX#2": 18 }, [], exRef), "S01.T.EX#3");
+    if (r2.kind === "single") expect(r2.required.value).toBeCloseTo(2.5, 12);
+  });
+
+  it("several unknown evaluations: uniform value and range", () => {
+    const c = compute(ex, [graded("T_EX_E1", 10, 30)], {}, [], exRef);
+    // base = 3 ; for #3 (0.4), other unknown #2 (0.3)
+    const r = requiredFor(c, "S01.T.EX#3");
+    expect(r.kind).toBe("range");
+    if (r.kind === "range") {
+      expect(r.uniform.value).toBeCloseTo(10, 12); // (10 − 3) / 0.7
+      expect(r.othersAt20.value).toBeCloseTo(1 / 0.4, 12); // (10 − 3 − 6) / 0.4 = 2.5
+      expect(r.othersAt0.value).toBeCloseTo(17.5, 12); // 7 / 0.4
+      expect(r.otherUnknown).toEqual(["S01.T.EX#2"]);
+    }
+  });
+
+  it("objective already reached, secured; and unreachable, impossible (never capped)", () => {
+    const high = compute(ex, [graded("T_EX_E1", 20, 30), graded("T_EX_E2", 20, 30)], {}, [], exRef);
+    // min = 6 + 6 = 12 ≥ 10 → secured ; #3: (10 − 12) / 0.4 = −5 → reached
+    expect(high.status).toBe("secured");
+    const r = requiredFor(high, "S01.T.EX#3");
+    expect(r.kind === "single" && r.required).toEqual({ kind: "reached", value: -5 });
+    const low = compute(ex, [graded("T_EX_E1", 0, 30), graded("T_EX_E2", 2, 30)], {}, [], exRef);
+    // max = 0.6 + 20×0.4 = 8.6 < 10 → unreachable ; #3: (10 − 0.6) / 0.4 = 23.5 → impossible
+    expect(low.status).toBe("unreachable");
+    const r2 = requiredFor(low, "S01.T.EX#3");
+    expect(r2.kind === "single" && r2.required.kind).toBe("impossible");
+    if (r2.kind === "single") expect(r2.required.value).toBeCloseTo(23.5, 12);
+    // A simulated 0 makes the hypothesis impossible, a simulated 20 makes it reached.
+    const s0 = requiredFor(compute(ex, [graded("T_EX_E1", 5, 30)], { "S01.T.EX#2": 0 }, [], exRef), "S01.T.EX#3");
+    expect(s0.kind === "single" && s0.required.kind).toBe("impossible"); // (10 − 1.5) / 0.4 = 21.25
+    const s20 = requiredFor(compute(ex, [graded("T_EX_E1", 20, 30)], { "S01.T.EX#2": 20 }, [], exRef), "S01.T.EX#3");
+    expect(s20.kind === "single" && s20.required.kind).toBe("reached"); // (10 − 12) / 0.4 < 0
+  });
+
+  it("retake at 0 % is shown but never counted; final average (PET)", () => {
+    const pet = ecue("S01.PR.PET");
+    const c = compute(pet, [graded("PR_PET_FAF", 16, 20), graded("PR_PET_EXO", 12, 20), graded("PR_PET_EXF_1", 8, 60), graded("PR_PET_EXF_2", 18, 0)]);
+    // (20×16 + 20×12 + 60×8) / 100 = 1040 / 100 = 10.4 ; the retake (18) is ignored.
+    expect(c.average.value).toBeCloseTo(10.4, 12);
+    expect(c.average.final).toBe(true);
+    expect(c.status).toBe("secured");
+    expect(c.evaluations[3]).toMatchObject({ state: "X", excluded: "retake", grade: 18 });
+    expect(requiredFor(c, "S01.PR.PET#4")).toEqual({ kind: "unavailable", reason: "not_unknown" });
+  });
+
+  it("non-numeric value (VA): never 0, no required grade, no guarantee", () => {
+    const rows = [graded("CN_PC_DP_EXA_1", 15, 20), graded("CN_PC_DP_DMA", 12, 20), { ...pending("CN_PC_DP_EXA_2", 60), rawValue: "VA" }];
+    const c = compute(dp, rows);
+    expect(c.blocked).toBe("non_numeric");
+    expect(c.average.value).toBe(13.5); // VA ignored, not 0
+    expect(c.status).toBeNull();
+    expect(c.evaluations[1]).toMatchObject({ state: "X", rawValue: "VA" });
+    // An absence (manual status) is handled the same way.
+    const abs = compute(dp, [{ ...graded("CN_PC_DP_EXA_1", 0, 20), status: "absent", grade: null }]);
+    expect(abs.blocked).toBe("non_numeric");
+    expect(abs.average.value).toBeNull();
+  });
+
+  it("MECA: average restricted to reliable evaluations, EXA_2 named as excluded, no guarantee", () => {
+    const meca = ecue("S01.CN.MECA");
+    const exa2 = graded("CN_PC_MECA_EXA_2", 18, 40);
+    const c = compute(meca, [exa2, graded("CN_PC_MECA_DMA", 12, 10)]);
+    expect(c.blocked).toBe("contradictory");
+    expect(c.average.value).toBe(12); // DMA only
+    expect(c.notCounted).toEqual([exa2.id]);
+    expect(c.status).toBeNull();
+    expect(c.bounds).toBeNull();
+    expect(requiredFor(c, "S01.CN.MECA#1")).toEqual({ kind: "unavailable", reason: "contradictory" });
+  });
+
+  it("IAG: no average with unknown weights; CDSF: nothing computed", () => {
+    const iag = compute(ecue("S01.AG.IAG"), []);
+    expect(iag.average).toEqual({ value: null, final: false, reason: "unknown_weights" });
+    expect(iag.blocked).toBe("incomplete");
+    expect(iag.status).toBeNull();
+    const cdsf = compute(ecue("S01.CDSF.PIL"), []);
+    expect(cdsf.average.reason).toBe("information_only");
+    expect(cdsf.blocked).toBe("information_only");
+  });
+
+  it("proposed OBM grades stay out of the average until confirmed (Q4)", () => {
+    const obm = ecue("S01.CN.OBM");
+    const rows = [graded("CN_PC_OBM_EXA_1", 4, 20), graded("CN_PC_OBM_EXA_3", 14, 60)];
+    expect(compute(obm, rows).average.value).toBe(14);
+    expect(compute(obm, rows).notCounted).toEqual([rows[0]!.id]);
+    const d: LinkDecision = { assessmentId: rows[0]!.id, officialKey: "S01.CN.OBM#1", decision: "confirmed", fingerprint: evaluationFingerprint(obm.evaluations[0]!), referentialVersion: REF.version, at: "" };
+    // (20×4 + 60×14) / 80 = 920 / 80 = 11.5
+    expect(compute(obm, rows, {}, [d]).average.value).toBe(11.5);
+  });
+
+  it("the real 'Piloter' case (ADP 10 % only) gives no guarantee", () => {
+    const c = compute(ecue("S01.PI.ADP"), [graded("PI_ADP_EXA", 20, 10)]);
+    // min = 0.1 × 20 = 2 < 10
+    expect(c.status).toBeNull();
+    expect(c.bounds!.min).toBeCloseTo(2, 12);
+  });
+});
+
+describe("UE and simulations bookkeeping", () => {
+  it("UE average is only indicative: no guarantee field at UE level (B1)", () => {
+    const u = indicativeUEAverage([{ coefficient: 4, average: 13.5 }, { coefficient: 3, average: null }]);
+    expect(u).toEqual({ value: 13.5, complete: false });
+    expect(Object.keys(u).sort()).toEqual(["complete", "value"]);
+    // (4×12 + 2×9) / 6 = 66 / 6 = 11
+    expect(indicativeUEAverage([{ coefficient: 4, average: 12 }, { coefficient: 2, average: 9 }]).value).toBeCloseTo(11, 12);
+  });
+
+  it("only evaluations with an effective real result replace a simulation", () => {
+    const rows = [graded("CN_PC_DP_EXA_1", 15, 20), pending("CN_PC_DP_EXA_2", 60), graded("CN_PC_OBM_EXA_1", 9, 20), { ...pending("PR_NUM_EXA_2", 90), rawValue: "ABI" }];
+    const links = resolveLinks(rows, [], REF);
+    expect([...replacedSimulationKeys(links, rows)].sort()).toEqual(["S01.CN.DP#1", "S01.PR.NUM#2"]);
+  });
+});
