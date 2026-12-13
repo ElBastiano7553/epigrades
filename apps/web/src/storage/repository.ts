@@ -1,5 +1,6 @@
-import type { AssessmentStatus, ImportPlan } from "@epigrades/engine";
+import { evaluationFingerprint, findOfficialEvaluation, getReferential, linkAuriga, type AssessmentStatus, type ImportPlan } from "@epigrades/engine";
 import type { EpiGradesDB } from "./db";
+import { RAW_VALUES_KEY, readRawValues, reconcileInTransaction, reconcileTables } from "./official";
 import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
@@ -46,7 +47,7 @@ function validateEntry(e: ManualEntry) {
  */
 export async function saveManual(db: EpiGradesDB, entry: ManualEntry): Promise<StoredAssessment> {
   validateEntry(entry);
-  return db.transaction("rw", db.assessments, db.gradeEvents, async () => {
+  return db.transaction("rw", [db.gradeEvents, ...reconcileTables(db)], async () => {
     const t = now();
     const existing = entry.id ? await db.assessments.get(entry.id) : undefined;
     const id = entry.id ?? `manual:${crypto.randomUUID()}`;
@@ -81,15 +82,21 @@ export async function saveManual(db: EpiGradesDB, entry: ManualEntry): Promise<S
     if (!existing || JSON.stringify(before) !== JSON.stringify(after)) {
       await db.gradeEvents.add({ assessmentId: id, kind, before, after, provenance, importId: null, at: t });
     }
+    // A corrected numeric grade replaces a non-numeric Auriga value (VA…).
+    if (next.status === "graded") await setRawValue(db, id, null);
+    // A real grade on an attached evaluation removes its simulation (same transaction).
+    await reconcileInTransaction(db);
     return next;
   });
 }
 
 export async function deleteAssessment(db: EpiGradesDB, id: string): Promise<void> {
-  await db.transaction("rw", db.assessments, db.gradeEvents, async () => {
+  await db.transaction("rw", [db.gradeEvents, ...reconcileTables(db)], async () => {
     const existing = await db.assessments.get(id);
     if (!existing) return;
     await db.assessments.delete(id);
+    await db.linkDecisions.delete(id);
+    await setRawValue(db, id, null);
     await db.gradeEvents.add({
       assessmentId: id,
       kind: "deleted",
@@ -103,15 +110,23 @@ export async function deleteAssessment(db: EpiGradesDB, id: string): Promise<voi
 }
 
 export async function exportBackup(db: EpiGradesDB): Promise<Backup> {
-  const [assessments, gradeEvents, imports, goals, scenarios, meta] = await Promise.all([
+  const [assessments, gradeEvents, imports, goals, scenarios, meta, simulations, linkDecisions] = await Promise.all([
     db.assessments.toArray(),
     db.gradeEvents.toArray(),
     db.imports.toArray(),
     db.goals.toArray(),
     db.scenarios.toArray(),
     db.meta.toArray(),
+    db.simulations.toArray(),
+    db.linkDecisions.toArray(),
   ]);
-  return { format: BACKUP_FORMAT, schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: now(), assessments, gradeEvents, imports, goals, scenarios, meta };
+  return {
+    format: BACKUP_FORMAT, schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: now(), assessments, gradeEvents, imports, goals, scenarios, meta,
+    // Tagged: a simulation can never be read back as a real grade.
+    simulations: simulations.map((s) => ({ ...s, kind: "simulation" as const })),
+    linkDecisions,
+    referentialVersion: getReferential("S01")?.version ?? null,
+  };
 }
 
 export type RestoreResult = { ok: true; counts: Record<string, number> } | { ok: false; error: string };
@@ -126,16 +141,31 @@ export async function restoreBackup(db: EpiGradesDB, input: unknown): Promise<Re
   const parsed = backupSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "invalid backup" };
   const b = parsed.data;
-  await db.transaction("rw", [db.assessments, db.gradeEvents, db.imports, db.goals, db.scenarios, db.meta], async () => {
-    await Promise.all([db.assessments.clear(), db.gradeEvents.clear(), db.imports.clear(), db.goals.clear(), db.scenarios.clear(), db.meta.clear()]);
+  let removedSimulations = 0;
+  await db.transaction("rw", [db.gradeEvents, db.imports, db.goals, db.scenarios, ...reconcileTables(db)], async () => {
+    await Promise.all([
+      db.assessments.clear(), db.gradeEvents.clear(), db.imports.clear(), db.goals.clear(), db.scenarios.clear(), db.meta.clear(),
+      db.simulations.clear(), db.linkDecisions.clear(),
+    ]);
     await db.assessments.bulkAdd(b.assessments);
     await db.gradeEvents.bulkAdd(b.gradeEvents);
     await db.imports.bulkAdd(b.imports);
     await db.goals.bulkAdd(b.goals);
     await db.scenarios.bulkAdd(b.scenarios);
     await db.meta.bulkAdd(b.meta);
+    // Simulations go back to their own table only (the `kind` tag is dropped).
+    await db.simulations.bulkAdd(b.simulations.map((x) => ({ officialKey: x.officialKey, grade: x.grade, createdAt: x.createdAt, updatedAt: x.updatedAt, referentialVersion: x.referentialVersion })));
+    await db.linkDecisions.bulkAdd(b.linkDecisions);
+    // A simulation already replaced by a real result in the backup is removed now.
+    removedSimulations = (await reconcileInTransaction(db)).length;
   });
-  return { ok: true, counts: { assessments: b.assessments.length, gradeEvents: b.gradeEvents.length, goals: b.goals.length, scenarios: b.scenarios.length } };
+  return {
+    ok: true,
+    counts: {
+      assessments: b.assessments.length, gradeEvents: b.gradeEvents.length, goals: b.goals.length, scenarios: b.scenarios.length,
+      simulations: b.simulations.length - removedSimulations, linkDecisions: b.linkDecisions.length,
+    },
+  };
 }
 
 /** Deletes every local EpiGrades datum (the database itself). */
@@ -175,6 +205,10 @@ export interface FileInfo {
 
 export interface ImportSummary {
   importId: string;
+  /** Simulations deleted because their real grade arrived with a reliable link (B5). */
+  simulationsReplaced: number;
+  /** Proposals confirmed by the student while importing. */
+  linksConfirmed: number;
   created: number;
   updated: number;
   remapped: number;
@@ -193,13 +227,17 @@ export async function applyImport(
   plan: ImportPlan,
   choices: Record<string, RowChoice>,
   file: FileInfo,
+  /** Rows whose proposed link (OBM, NUM) the student explicitly ticked. Unticked by default. */
+  confirmLinks: readonly string[] = [],
 ): Promise<ImportSummary> {
   const importId = crypto.randomUUID();
   const kinds = new Map(plan.diff.changes.map((c) => [c.id, c.kind]));
-  const summary: ImportSummary = { importId, created: 0, updated: 0, remapped: 0, keptManual: 0, unchanged: 0 };
+  const summary: ImportSummary = { importId, simulationsReplaced: 0, linksConfirmed: 0, created: 0, updated: 0, remapped: 0, keptManual: 0, unchanged: 0 };
+  const ref = getReferential(plan.semester);
 
-  await db.transaction("rw", [db.assessments, db.gradeEvents, db.imports, db.meta], async () => {
+  await db.transaction("rw", [db.gradeEvents, db.imports, ...reconcileTables(db)], async () => {
     const t = now();
+    const raw = readRawValues((await db.meta.get(RAW_VALUES_KEY))?.value);
     for (const row of plan.rows) {
       const choice = choices[row.id] ?? { subjectId: row.suggestedSubjectId, take: true };
       const mapping: StoredAssessment["mapping"] =
@@ -207,6 +245,12 @@ export async function applyImport(
       const existing = await db.assessments.get(row.id);
       const incoming = { grade: row.grade, coefficient: row.coefficient, status: row.status };
       const label = row.id.split("_").slice(5).join("_") || row.id;
+
+      // Non-numeric Auriga values (VA, ABI…) are kept raw, never as a grade (D9).
+      if (!existing || existing.provenance === "auriga_csv" || choice.take) {
+        if (row.rawGrade !== null && row.status !== "graded") raw[row.id] = row.rawGrade.slice(0, 20);
+        else delete raw[row.id];
+      }
 
       if (!existing) {
         await db.assessments.add({
@@ -237,11 +281,29 @@ export async function applyImport(
         }
       }
     }
+    await db.meta.put({ key: RAW_VALUES_KEY, value: raw });
+    // Explicit confirmations of proposed links (never automatic).
+    if (ref) {
+      for (const id of confirmLinks) {
+        const row = plan.rows.find((r) => r.id === id);
+        if (!row) continue;
+        const l = linkAuriga(row.id, row.coefficient, ref);
+        const found = l.kind === "proposed" && l.officialKey ? findOfficialEvaluation(ref, l.officialKey) : null;
+        if (!found) continue;
+        await db.linkDecisions.put({
+          assessmentId: row.id, officialKey: found.evaluation.key, decision: "confirmed",
+          fingerprint: evaluationFingerprint(found.evaluation), referentialVersion: ref.version, at: t,
+        });
+        summary.linksConfirmed++;
+      }
+    }
+    // Same transaction: simulations replaced by a reliably attached real grade are deleted.
+    summary.simulationsReplaced = (await reconcileInTransaction(db)).length;
     await db.imports.add({
       id: importId, source: "auriga_csv", fileName: file.name.slice(0, 300), sha256: file.sha256, at: t,
       counts: { ...plan.diff.counts, rows: plan.rows.length },
     });
-    await db.meta.put({ key: `track:${plan.semester}`, value: plan.track });
+    // The track is no longer written (D11: PC only; an old PA value in `meta` is kept, unused).
   });
   return summary;
 }
@@ -331,4 +393,15 @@ export async function setCustomLabel(db: EpiGradesDB, assessmentId: string, labe
     else delete all[assessmentId];
     await db.meta.put({ key: CUSTOM_LABELS_KEY, value: all });
   });
+}
+
+// ---------------------------------------------------------------- raw values
+
+/** Sets or clears the non-numeric Auriga value of one assessment. Call inside a transaction holding `meta`. */
+async function setRawValue(db: EpiGradesDB, id: string, value: string | null): Promise<void> {
+  const raw = readRawValues((await db.meta.get(RAW_VALUES_KEY))?.value);
+  if (value === null && !(id in raw)) return;
+  if (value === null) delete raw[id];
+  else raw[id] = value;
+  await db.meta.put({ key: RAW_VALUES_KEY, value: raw });
 }

@@ -216,3 +216,51 @@ export function gradeTone(v: number | null) {
   if (v < 10) return "text-bad";
   return "text-ink";
 }
+
+/**
+ * Details window (native <dialog>: focus trap, Escape, focus returned on close).
+ * A bottom sheet on phones, a centred window from `md`.
+ */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  closeLabel,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  closeLabel: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      data-testid="details-sheet"
+      aria-labelledby={titleId}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="m-0 mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-surface p-0 text-ink shadow-pop backdrop:bg-black/30 md:m-auto md:max-h-[85vh] md:w-[min(34rem,calc(100vw-2rem))] md:rounded-2xl"
+    >
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-surface px-5 pb-3 pt-4">
+        <div className="min-w-0">
+          <h2 id={titleId} className="break-words text-[17px] font-semibold leading-snug">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>}
+        </div>
+        <button type="button" className={buttonCls.ghost} onClick={onClose}>{closeLabel}</button>
+      </div>
+      {open && <div className="space-y-5 px-5 pb-6 pt-4 text-sm">{children}</div>}
+    </dialog>
+  );
+}

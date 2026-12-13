@@ -33,7 +33,7 @@ describe("IndexedDB migration v1 → v2", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ subjectId: "Maths", grade: 12.5, semester: null, mapping: null, provenance: "manual" });
     expect(await db.gradeEvents.count()).toBe(2);
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3); // adapted 2026-12-13: schema v3 adds two empty tables
   });
 });
 
@@ -46,11 +46,12 @@ describe("restoring an old (v1) JSON backup", () => {
     const a = await db.assessments.get("manual:7d3f0c1e-0000-4000-8000-000000000002");
     expect(a).toMatchObject({ grade: 15, coefficient: 2, semester: null, mapping: null });
     const out = await exportBackup(db);
-    expect(out.schemaVersion).toBe(2);
+    expect(out.schemaVersion).toBe(3); // adapted 2026-12-13: backup format v3
   });
   it("rejects unknown future versions", async () => {
     const db = new EpiGradesDB(`mig-${crypto.randomUUID()}`);
     cleanup.push(db);
-    expect((await restoreBackup(db, { ...v1Backup, schemaVersion: 3 })).ok).toBe(false);
+    // Adapted 2026-12-13: v3 is now known; the first unknown version is 4.
+    expect((await restoreBackup(db, { ...v1Backup, schemaVersion: 4 })).ok).toBe(false);
   });
 });

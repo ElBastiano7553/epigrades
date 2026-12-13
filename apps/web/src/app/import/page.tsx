@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
   detectSemester,
+  findOfficialEvaluation,
+  getReferential,
+  linkAuriga,
   MAX_CSV_BYTES,
   parseAurigaCsv,
   planImport,
   type ChangeKind,
   type ImportPlan,
-  type MatchKind,
+  type LinkKind,
   type Track,
 } from "@epigrades/engine";
 import { Badge, buttonCls, Card, inputCls, Notice, PageHeader } from "@/components/ui";
@@ -21,7 +24,7 @@ import { formatGrade } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
-import { applyImport, getTrack, type ImportSummary, type RowChoice } from "@/storage/repository";
+import { applyImport, type ImportSummary, type RowChoice } from "@/storage/repository";
 import type { StoredAssessment } from "@/storage/schema";
 
 interface Loaded {
@@ -35,11 +38,17 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const MATCH_TONE: Record<MatchKind, "good" | "neutral" | "warn" | "bad"> = {
-  matched: "good",
-  other_track: "neutral",
+/** D11: PC only. PA rows are flagged out of scope and never attached. */
+const TRACK: Track = "PC";
+
+const LINK_TONE: Record<LinkKind, "good" | "neutral" | "warn" | "bad"> = {
+  confirmed: "good",
+  twin_order: "good",
+  proposed: "warn",
+  contradiction: "warn",
+  out_of_scope: "neutral",
+  information_only: "neutral",
   unknown: "warn",
-  other_semester: "bad",
 };
 
 export default function ImportPage() {
@@ -47,7 +56,7 @@ export default function ImportPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [track, setTrackState] = useState<Track | null>(null);
+  const [confirmLinks, setConfirmLinks] = useState<Set<string>>(new Set());
   const [existing, setExisting] = useState<StoredAssessment[]>([]);
   const [choices, setChoices] = useState<Record<string, RowChoice>>({});
   const [done, setDone] = useState<ImportSummary | null>(null);
@@ -58,11 +67,12 @@ export default function ImportPage() {
   const detection = useMemo(() => (parsed ? detectSemester(parsed) : null), [parsed]);
   const source = detection?.semester ? sourceFor(detection.semester) : null;
   const plan: ImportPlan | null = useMemo(() => {
-    if (!parsed || !source || !track) return null;
-    return planImport(parsed, source, track, existing.map((a) => ({ id: a.id, grade: a.grade, coefficient: a.coefficient, provenance: a.provenance })));
-  }, [parsed, source, track, existing]);
+    if (!parsed || !source) return null;
+    return planImport(parsed, source, TRACK, existing.map((a) => ({ id: a.id, grade: a.grade, coefficient: a.coefficient, provenance: a.provenance })));
+  }, [parsed, source, existing]);
+  const referential = source ? getReferential(source.semester) : null;
 
-  const ecueOptions = useMemo(() => (source && track ? curriculumFor(source.semester, track)?.curriculum.ues ?? [] : []), [source, track]);
+  const ecueOptions = useMemo(() => (source ? curriculumFor(source.semester, TRACK)?.curriculum.ues ?? [] : []), [source]);
   const kinds = useMemo(() => new Map(plan?.diff.changes.map((c) => [c.id, c]) ?? []), [plan]);
 
   function initChoices(p: ImportPlan, stored: StoredAssessment[]) {
@@ -95,11 +105,10 @@ export default function ImportPage() {
         return;
       }
       const stored = await getDB().assessments.toArray();
-      const saved = await getTrack(getDB(), src.semester);
       setExisting(stored);
-      setTrackState(saved);
+      setConfirmLinks(new Set()); // proposals are never pre-ticked
       setLoaded({ name: file.name, sha256: await sha256(text), text });
-      if (saved) initChoices(planImport(csv, src, saved, stored.map((a) => ({ id: a.id, grade: a.grade, coefficient: a.coefficient, provenance: a.provenance }))), stored);
+      initChoices(planImport(csv, src, TRACK, stored.map((a) => ({ id: a.id, grade: a.grade, coefficient: a.coefficient, provenance: a.provenance }))), stored);
     } catch (e) {
       const key = e instanceof Error && e.message.startsWith("import.") ? e.message : "import.error.read";
       setError(t(key as MessageKey));
@@ -108,16 +117,11 @@ export default function ImportPage() {
     }
   }
 
-  function chooseTrack(tr: Track) {
-    setTrackState(tr);
-    if (parsed && source) initChoices(planImport(parsed, source, tr, existing.map((a) => ({ id: a.id, grade: a.grade, coefficient: a.coefficient, provenance: a.provenance }))), existing);
-  }
-
   async function validate() {
     if (!plan || !loaded) return;
     setBusy(true);
     try {
-      setDone(await applyImport(getDB(), plan, choices, { name: loaded.name, sha256: loaded.sha256 }));
+      setDone(await applyImport(getDB(), plan, choices, { name: loaded.name, sha256: loaded.sha256 }, [...confirmLinks]));
       setLoaded(null);
     } finally {
       setBusy(false);
@@ -125,7 +129,8 @@ export default function ImportPage() {
   }
 
   const missing = plan ? plan.diff.changes.filter((c) => c.kind === "missing_from_new" && existing.find((a) => a.id === c.id)?.semester === plan.semester) : [];
-  const toReview = plan ? plan.rows.filter((r) => r.match === "unknown" && !choices[r.id]?.subjectId).length : 0;
+  const linkOf = (id: string, coefficient: number | null) => (referential ? linkAuriga(id, coefficient, referential) : null);
+  const toReview = plan ? plan.rows.filter((r) => r.match === "unknown" && !choices[r.id]?.subjectId && linkOf(r.id, r.coefficient)?.kind !== "out_of_scope").length : 0;
   const shown: ChangeKind[] = ["new_assessment", "grade_published", "grade_changed", "coefficient_changed", "conflict_manual", "unchanged"];
 
   return (
@@ -171,6 +176,7 @@ export default function ImportPage() {
         {done && (
           <Notice tone="success">
             <p className="mb-2">{t("import.done", { created: done.created, updated: done.updated, kept: done.keptManual })}</p>
+            {done.simulationsReplaced > 0 && <p className="mb-2">{t("import.simsReplaced", { n: done.simulationsReplaced })}</p>}
             <Link href="/" className={buttonCls.secondary}>{t("import.seeDashboard")}</Link>
           </Notice>
         )}
@@ -180,15 +186,7 @@ export default function ImportPage() {
             <p className="text-[15px] font-medium">
               {loaded.name} · {t("import.detected", { n: parsed.rows.length, sem: t(`semester.${source.semester}` as MessageKey), promo: detection.promotion ?? "?" })}
             </p>
-            <div>
-              <p className="mb-1 text-sm font-medium">{t("track.choose")}</p>
-              <p className="mb-2 text-xs text-muted">{t("import.trackHint", { pc: detection.trackTokens.PC, pa: detection.trackTokens.PA })} {t("track.chooseHint")}</p>
-              <div role="group" aria-label={t("track.label")} className="flex gap-2">
-                {(["PC", "PA"] as const).map((tr) => (
-                  <button key={tr} type="button" aria-pressed={track === tr} onClick={() => chooseTrack(tr)} className={track === tr ? buttonCls.primary : buttonCls.secondary}>{tr}</button>
-                ))}
-              </div>
-            </div>
+            <p className="text-xs text-muted">{t("import.trackHint", { pc: detection.trackTokens.PC, pa: detection.trackTokens.PA })} {t("import.pcOnly")}</p>
           </Card>
         )}
 
@@ -217,6 +215,8 @@ export default function ImportPage() {
                   const c = choices[r.id] ?? { subjectId: r.suggestedSubjectId, take: true };
                   const set = (patch: Partial<RowChoice>) => setChoices((all) => ({ ...all, [r.id]: { ...c, ...patch } }));
                   const isValueChange = change && ["grade_published", "grade_changed", "coefficient_changed"].includes(change.kind);
+                  const link = linkOf(r.id, r.coefficient);
+                  const proposed = link?.kind === "proposed" && link.officialKey && referential ? findOfficialEvaluation(referential, link.officialKey)?.evaluation : undefined;
                   return (
                     <li key={r.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[1fr_auto_minmax(0,18rem)] md:items-center md:gap-4">
                       <div className="min-w-0">
@@ -228,7 +228,8 @@ export default function ImportPage() {
                         })()}
                         <p className="num truncate font-mono text-[13px] text-ink-2" title={r.id}>{r.id.split("_").slice(5).join("_") || r.id}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                          <Badge tone={MATCH_TONE[r.match]}>{t(`import.match.${r.match}` as MessageKey)}</Badge>
+                          {link ? <Badge tone={LINK_TONE[link.kind]}>{t(`import.link.${link.kind}` as MessageKey)}</Badge>
+                            : <Badge tone={r.match === "matched" ? "good" : r.match === "other_track" ? "neutral" : "warn"}>{t(r.match === "other_track" ? "import.link.out_of_scope" : (`import.match.${r.match}` as MessageKey))}</Badge>}
                           {change && change.kind !== "missing_from_new" && <span>{t(`import.change.${change.kind}` as MessageKey)}</span>}
                           <span>· {r.examType}</span>
                         </p>
@@ -238,14 +239,21 @@ export default function ImportPage() {
                         <span className="text-muted"> · {t("import.col.coef")} {r.coefficient === null ? "?" : formatGrade(r.coefficient, locale)}</span>
                       </p>
                       <div className="space-y-1.5">
-                        <select aria-label={`${t("import.col.ecue")} ${r.id}`} className={inputCls} value={c.subjectId ?? ""} onChange={(e) => set({ subjectId: e.target.value || null })}>
+                        {proposed && (
+                          <label className="flex min-h-11 items-start gap-2 rounded-lg bg-warn/8 p-2 text-[13px] md:min-h-0">
+                            <input type="checkbox" checked={confirmLinks.has(r.id)} className="mt-0.5 size-4 accent-[var(--accent)]"
+                              onChange={(e) => setConfirmLinks((prev) => { const n = new Set(prev); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
+                            {t("import.confirmLink", { label: proposed.description || proposed.label, w: formatGrade(proposed.weightPct, locale) })}
+                          </label>
+                        )}
+                        {link?.kind !== "out_of_scope" && r.match !== "other_track" && <select aria-label={`${t("import.col.ecue")} ${r.id}`} className={inputCls} value={c.subjectId ?? ""} onChange={(e) => set({ subjectId: e.target.value || null })}>
                           <option value="">{t("import.notAttached")}</option>
                           {ecueOptions.map((u) => (
                             <optgroup key={u.id} label={u.name}>
                               {u.subjects.map((s) => <option key={s.id} value={s.id}>{subjectLabel(s.id)}</option>)}
                             </optgroup>
                           ))}
-                        </select>
+                        </select>}
                         {isValueChange && change.before && (
                           <label className="flex min-h-11 items-start gap-2 py-1 text-[13px] md:min-h-0">
                             <input type="checkbox" checked={c.take} onChange={(e) => set({ take: e.target.checked })} className="mt-0.5 size-4 accent-[var(--accent)]" />

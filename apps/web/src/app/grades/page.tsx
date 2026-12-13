@@ -2,17 +2,20 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { missingLabel, subjectStructure, type AssessmentStatus } from "@epigrades/engine";
-import { buttonCls, Card, gradeTone, GroupLabel, inputCls, labelCls, PageHeader, PageSkeleton } from "@/components/ui";
-import { useLiveQuery } from "dexie-react-hooks";
+import { buttonCls, Card, gradeTone, GroupLabel, inputCls, labelCls, Notice, PageHeader, PageSkeleton, Segmented } from "@/components/ui";
 import { curriculumFor, semesters } from "@/features/curriculum";
+import { semesterOfficialView } from "@/features/official";
+import { useOfficialData } from "@/features/useOfficialData";
+import { DetailsDialog, EcueSection, type DialogTarget } from "@/components/OfficialGrades";
 import { summariseBySubject } from "@/features/subjects";
 import { useAssessments } from "@/features/useAssessments";
 import { formatGrade, parseUserNumber } from "@/i18n/format";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { getDB } from "@/storage/client";
-import { deleteAssessment, getCustomLabels, saveManual, setCustomLabel } from "@/storage/repository";
+import { saveManual, setCustomLabel } from "@/storage/repository";
 import { displayLabel, fullLabel, type DisplayLabel } from "@/features/assessmentLabel";
+import { subjectLabel } from "@/features/curriculum";
 import { LabelTag } from "@/components/LabelTag";
 import type { StoredAssessment } from "@/storage/schema";
 
@@ -49,28 +52,28 @@ function validate(d: Draft): { errors: Errors; grade: number | null; coefficient
 export default function GradesPage() {
   const { t, locale } = useI18n();
   const list = useAssessments();
+  const data = useOfficialData();
   const [draft, setDraft] = useState<Draft>(empty);
   const [errors, setErrors] = useState<Errors>({});
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [openDetails, setOpenDetails] = useState<string | null>(null);
-  const custom = useLiveQuery(() => getCustomLabels(getDB()), []) ?? {};
+  const [formOpen, setFormOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogTarget | null>(null);
+  const custom = data?.custom ?? {};
   const labelOf = (a: StoredAssessment) => displayLabel(a, custom, locale);
   const ids = { subject: useId(), label: useId(), status: useId(), grade: useId(), coef: useId(), subjects: useId(), ecue: useId() };
 
-  const subjects = list ? summariseBySubject(list) : [];
-  const freeSubjects = subjects.filter((s) => s.label === s.subjectId);
-  // ECUEs of the tracks the student has chosen (one group per semester).
-  const ecueGroups = useLiveQuery(async () => {
-    const groups = [];
-    for (const sem of semesters) {
-      const v = (await getDB().meta.get(`track:${sem}`))?.value;
-      if (v !== "PC" && v !== "PA") continue;
-      const c = curriculumFor(sem, v);
-      if (c) groups.push({ semester: sem, ref: c.ref, ues: c.curriculum.ues });
-    }
-    return groups;
-  }, []) ?? [];
+  // Free-text subjects (no semester): kept as before.
+  const legacy = list ? summariseBySubject(list.filter((a) => a.semester === null)) : [];
+  const freeSubjects = legacy.filter((s) => s.label === s.subjectId);
+  // D11: PC only, for every semester.
+  const ecueGroups = semesters.flatMap((sem) => {
+    const c = curriculumFor(sem, "PC");
+    return c ? [{ semester: sem, ref: c.ref, ues: c.curriculum.ues }] : [];
+  });
+  const withData = semesters.filter((s) => list?.some((a) => a.semester === s));
+  const semester = picked ?? withData[0] ?? semesters[0]!;
+  const view = data ? semesterOfficialView(data, semester) : null;
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   async function submit(e: FormEvent) {
@@ -103,6 +106,7 @@ export default function GradesPage() {
       grade: draft.status === "graded" ? v.grade : null,
     });
     setDraft({ ...empty, subject: draft.subject, ecue: draft.ecue });
+    setFormOpen(false);
     } finally {
       setSaving(false);
     }
@@ -125,6 +129,7 @@ export default function GradesPage() {
       label: d.code ? d.text : a.label,
       ...(d.code ? { auriga: { ...fields, label: d.text } } : {}),
     });
+    setFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -137,9 +142,16 @@ export default function GradesPage() {
 
   return (
     <>
-      <PageHeader title={t("grades.title")} />
+      <PageHeader title={t("grades.title")}>
+        {!formOpen && (
+          <button type="button" aria-expanded={false} aria-controls="grade-form" className={buttonCls.secondary} onClick={() => { setDraft(empty); setErrors({}); setFormOpen(true); }}>
+            {t("grades.addToggle")}
+          </button>
+        )}
+      </PageHeader>
 
-      <form onSubmit={submit} noValidate className="mb-10 rounded-xl bg-surface p-4 shadow-card md:p-5">
+      {formOpen && (
+      <form id="grade-form" onSubmit={submit} noValidate className="mb-10 rounded-xl bg-surface p-4 shadow-card md:p-5">
         <h2 className="mb-4 text-[15px] font-semibold">{draft.id ? t("common.edit") : t("grades.add")}</h2>
         <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6">
           {ecueGroups.length > 0 && (
@@ -184,64 +196,90 @@ export default function GradesPage() {
             {err("coefficient")}
           </div>
           <div className="col-span-2 flex items-end gap-2 md:col-span-4 md:justify-end">
-            {draft.id && <button type="button" className={buttonCls.secondary} onClick={() => setDraft(empty)}>{t("common.cancel")}</button>}
+            <button type="button" className={buttonCls.secondary} onClick={() => { setDraft(empty); setFormOpen(false); }}>{t("common.cancel")}</button>
             <button type="submit" disabled={saving} className={`${buttonCls.primary} w-full md:w-auto`}>{t("common.save")}</button>
           </div>
         </div>
       </form>
+      )}
 
-      {!list && <PageSkeleton label={t("common.loading")} />}
-      {list && list.length === 0 && <p className="px-1 text-sm text-muted">{t("grades.empty")}</p>}
+      {(!list || !data) && <PageSkeleton label={t("common.loading")} />}
+      {list && list.length === 0 && <p className="mb-6 px-1 text-sm text-muted">{t("grades.empty")}</p>}
 
-      <div className="space-y-8">
-        {subjects.map((s) => (
-          <section key={s.subjectId} aria-label={s.label}>
-            <GroupLabel action={<p className="text-[13px] text-muted">{t("grades.average")} <span className={`num ml-1 text-[15px] font-semibold ${gradeTone(s.value)}`}>{formatGrade(s.value, locale)}</span></p>}>
-              <span className="text-[15px] font-semibold text-ink">{s.label || t("dash.unattached.title")}</span>
-            </GroupLabel>
-            {s.subjectId !== "" && <StructureLine items={s.assessments} />}
-            <Card>
-              <ul className="divide-y divide-line">
-                {sortForDisplay(s.assessments).map((a) => {
-                  const d = labelOf(a);
-                  const open = openDetails === a.id;
-                  return (
-                  <li key={a.id} className="py-2 pl-4 pr-2">
-                    <div className="flex items-center gap-2 md:gap-3">
-                    <div className="min-w-0 flex-1 py-1">
-                      <p data-testid="assessment-label" className="break-words text-[15px] md:text-sm" title={d.code ?? undefined}>
-                        {s.subjectId === "" ? fullLabel(d) : d.text} <LabelTag kind={d.kind} />
-                      </p>
-                      <p className="text-[13px] text-muted md:text-xs">
-                        {t(`status.${a.status}`)} · {a.coefficient === null ? t("grades.unknownCoef") : <span className="num">{t("dash.coef", { n: formatGrade(a.coefficient, locale) })}</span>}
-                        {" · "}
-                        <button type="button" className="underline decoration-line underline-offset-2 hover:text-ink" aria-expanded={open} aria-controls={`det-${a.id}`} onClick={() => setOpenDetails(open ? null : a.id)}>
-                          {t(open ? "label.hideDetails" : "label.details")}
-                        </button>
-                      </p>
-                    </div>
-                    <p className={`num w-12 shrink-0 text-right text-[15px] font-semibold ${gradeTone(a.grade)}`}>{a.status === "graded" ? formatGrade(a.grade, locale) : t("common.none")}</p>
-                    <div className="flex shrink-0">
-                      <button type="button" className={buttonCls.ghost} onClick={() => edit(a)}>{t("common.edit")}</button>
-                      {confirmDelete === a.id ? (
-                        <button type="button" className={`${buttonCls.ghost} font-medium text-bad hover:text-bad`} onClick={() => { void deleteAssessment(getDB(), a.id); setConfirmDelete(null); }}>
-                          {t("common.delete")} ?
-                        </button>
-                      ) : (
-                        <button type="button" className={buttonCls.ghost} onClick={() => setConfirmDelete(a.id)}>{t("common.delete")}</button>
-                      )}
-                    </div>
-                    </div>
-                    {open && <Details id={`det-${a.id}`} a={a} d={d} />}
-                  </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          </section>
-        ))}
-      </div>
+      {data && view && (
+        <>
+          <div className="mb-6">
+            <Segmented role="tablist" label={t("track.label")} value={semester} onChange={setPicked}
+              options={semesters.map((s) => ({ value: s, label: t(`semester.${s}` as MessageKey) }))} />
+          </div>
+          {!view.referential && <div className="mb-6"><Notice tone="info">{t("dash.s2.noReferential")}</Notice></div>}
+          <div className="space-y-10">
+            {view.ues.map((u) => (
+              <section key={u.ue.id} aria-label={u.ue.name} className="space-y-6">
+                <GroupLabel><span className="text-[13px] font-medium uppercase tracking-wide text-muted">{u.ue.name}</span></GroupLabel>
+                {u.ecues.map((e) => e.comp
+                  ? <EcueSection key={e.subject.id} e={e} data={data} view={view} open={setDialog} />
+                  : e.assessments.length > 0 && <PlainSubject key={e.subject.id} title={subjectLabel(e.subject.id)} value={e.value} items={e.assessments} labelOf={labelOf} open={(id) => setDialog({ kind: "assessment", id })} />)}
+              </section>
+            ))}
+            {view.unattached.length > 0 && (
+              <PlainSubject title={t("grades.other")} value={null} items={view.unattached} labelOf={labelOf} open={(id) => setDialog({ kind: "assessment", id })} full />
+            )}
+            {view.outOfScope.length > 0 && (
+              <details className="rounded-xl bg-surface px-4 py-3 shadow-card">
+                <summary className="cursor-pointer text-[15px] font-medium md:text-sm">{t("grades.outOfScope")} ({view.outOfScope.length})</summary>
+                <p className="mt-1 text-xs text-muted">{t("grades.outOfScopeHint")}</p>
+                <ul className="num mt-2 space-y-0.5 font-mono text-xs text-ink-2">{view.outOfScope.map((a) => <li key={a.id}>{a.id}</li>)}</ul>
+              </details>
+            )}
+          </div>
+        </>
+      )}
+
+      {legacy.length > 0 && (
+        <div className="mt-10 space-y-8">
+          {legacy.map((s) => (
+            <PlainSubject key={s.subjectId} title={s.label || t("grades.other")} value={s.value} items={s.assessments} labelOf={labelOf} open={(id) => setDialog({ kind: "assessment", id })} full={s.subjectId === ""} />
+          ))}
+        </div>
+      )}
+
+      {data && <DetailsDialog target={dialog} view={dialog?.kind === "assessment" && !view?.links.has(dialog.id) ? null : view} data={data} onClose={() => setDialog(null)} onEdit={edit} />}
     </>
+  );
+}
+
+/** Compact list of stored assessments (S2, free-text subjects, unattached grades). */
+function PlainSubject({ title, value, items, labelOf, open, full = false }: {
+  title: string; value: number | null; items: readonly StoredAssessment[]; labelOf: (a: StoredAssessment) => DisplayLabel; open: (id: string) => void; full?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <section aria-label={title}>
+      <GroupLabel action={value !== null ? <p className="text-[13px] text-muted">{t("dash.ue.indicative")} <span className={`num ml-1 text-[15px] font-semibold ${gradeTone(value)}`}>{formatGrade(value, locale)}</span></p> : undefined}>
+        <span className="text-[15px] font-semibold text-ink">{title}</span>
+      </GroupLabel>
+      {!full && <StructureLine items={items} />}
+      <Card>
+        <ul className="divide-y divide-line">
+          {sortForDisplay(items).map((a) => {
+            const d = labelOf(a);
+            return (
+              <li key={a.id}>
+                <button type="button" data-testid="assessment-row" aria-label={t("grades.openDetails", { label: d.text })} onClick={() => open(a.id)}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:bg-hover/60 focus-visible:outline-none md:min-h-10">
+                  <span data-testid="assessment-label" className="min-w-0 flex-1 break-words text-[15px] md:text-sm" title={d.code ?? undefined}>
+                    {full ? fullLabel(d) : d.text} <LabelTag kind={d.kind} />
+                  </span>
+                  <span className="num w-20 shrink-0 text-right text-[13px] text-muted md:text-xs">{a.coefficient === null ? "" : t("dash.coef", { n: formatGrade(a.coefficient, locale) })}</span>
+                  <span className={`num w-16 shrink-0 text-right text-[15px] font-semibold md:text-sm ${gradeTone(a.grade)}`}>{a.status === "graded" ? formatGrade(a.grade, locale) : t("common.none")}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    </section>
   );
 }
 
@@ -273,30 +311,5 @@ function StructureLine({ items }: { items: readonly StoredAssessment[] }) {
       {parts.join(" · ")}
       {missing.length > 0 && <><br />{t("structure.missing", { list: missing.join(", ") })}</>}
     </p>
-  );
-}
-
-function Details({ id, a, d }: { id: string; a: StoredAssessment; d: DisplayLabel }) {
-  const { t } = useI18n();
-  const row = (k: MessageKey, v: React.ReactNode) => (
-    <div className="grid grid-cols-[7.5rem_1fr] gap-2 md:grid-cols-[9rem_1fr]">
-      <dt className="text-muted">{t(k)}</dt>
-      <dd className="min-w-0 break-words">{v}</dd>
-    </div>
-  );
-  const auto = d.auto;
-  return (
-    <dl id={id} data-testid="assessment-details" className="mb-1 mt-1 space-y-1 rounded-lg bg-canvas px-3 py-2 text-[13px] md:text-xs">
-      {d.code && row("label.code", <code className="font-mono break-all">{d.code}</code>)}
-      {auto && row("label.auto", auto.confidence === "unknown" ? t("label.auto.unknown") : t("label.auto.probable", { text: auto.short }))}
-      {auto?.subject && row("label.subject", t("label.subject.probable", { name: auto.subject.name, pattern: auto.subject.pattern }))}
-      {auto && auto.sources.length > 0 && row("label.source", auto.sources.map((s) => s.note ?? s.document).join(" "))}
-      {row("label.data", t(`provenance.${a.provenance}`))}
-      {d.kind === "custom" && (
-        <div className="pt-1">
-          <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => void setCustomLabel(getDB(), a.id, null)}>{t("label.reset")}</button>
-        </div>
-      )}
-    </dl>
   );
 }

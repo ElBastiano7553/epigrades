@@ -18,7 +18,8 @@ const existing = async () => (await db.assessments.toArray()).map((a) => ({ id: 
 const plan = async (text: string, track: "PC" | "PA" = "PC") => planImport(parseAurigaCsv(text), S01_2627, track, await existing());
 
 describe("Auriga import", () => {
-  it("stores every row with its association, track and journal", async () => {
+  // Adapted 2026-12-13 (D11): the import no longer writes the track; only PC is offered.
+  it("stores every row with its association and journal, without writing a track", async () => {
     const p = await plan(syntheticExport);
     const s = await applyImport(db, p, {}, file);
     expect(s.created).toBe(22);
@@ -28,7 +29,7 @@ describe("Auriga import", () => {
     expect(pending).toMatchObject({ status: "awaiting_grade", grade: null });
     const sem = await db.assessments.get(`${P}CN_PA_SEM_EXA_1`);
     expect(sem?.subjectId).toBeNull(); // other track: stored but not attached
-    expect(await getTrack(db, "S01")).toBe("PC");
+    expect(await getTrack(db, "S01")).toBeNull();
     expect(await db.gradeEvents.count()).toBe(22);
     expect(await db.imports.count()).toBe(1);
   });
@@ -76,7 +77,10 @@ describe("Auriga import", () => {
     expect(await db.assessments.get(`${P}CN_PA_SEM_EXA_1`)).toMatchObject({ subjectId: "S01.CN.TAA", mapping: "user" });
   });
 
-  it("switching track later re-attaches rows without touching grades", async () => {
+  // Adapted 2026-12-13 (D11): the UI no longer offers PA; an engine plan built for PA
+  // still re-attaches rows without touching grades, and an old PA value stays in meta.
+  it("re-planning with another track re-attaches rows without touching grades", async () => {
+    await db.meta.put({ key: "track:S01", value: "PA" });
     await applyImport(db, await plan(syntheticExport, "PC"), {}, file);
     const s = await applyImport(db, await plan(syntheticExport, "PA"), {}, file);
     expect(s.updated).toBe(0);
@@ -84,6 +88,6 @@ describe("Auriga import", () => {
     expect(await db.assessments.get(`${P}CN_PA_SEM_EXA_1`)).toMatchObject({ subjectId: "S01.CN.SEM" });
     expect(await db.assessments.get(`${P}CN_PC_DP_EXA_1`)).toMatchObject({ subjectId: null, grade: 15 });
 
-    expect(await getTrack(db, "S01")).toBe("PA");
+    expect(await getTrack(db, "S01")).toBe("PA"); // kept, never overwritten (D11)
   });
 });

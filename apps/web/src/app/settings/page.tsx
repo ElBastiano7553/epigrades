@@ -5,6 +5,7 @@ import { buttonCls, Card, ConfirmDialog, GroupLabel, Notice, PageHeader, Segment
 import { useI18n } from "@/i18n/I18nProvider";
 import { getDB, isStorageAvailable, resetDB } from "@/storage/client";
 import { exportBackup, restoreBackup, wipeAll } from "@/storage/repository";
+import { clearSimulations } from "@/storage/official";
 
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -87,6 +88,13 @@ export default function SettingsPage() {
                   {t("settings.import")}
                   <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void pickFile(e.target.files?.[0])} />
                 </label>
+              </li>
+              <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] leading-relaxed text-muted sm:max-w-sm">{t("settings.clearSimsHint")}</p>
+                <button type="button" className={`${buttonCls.secondary} shrink-0`}
+                  onClick={() => void clearSimulations(getDB()).then((n) => setMessage({ tone: "info", text: t("settings.clearSimsDone", { n }) }))}>
+                  {t("settings.clearSims")}
+                </button>
               </li>
               <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-[13px] leading-relaxed text-muted sm:max-w-sm">{t("settings.wipeHint")}</p>

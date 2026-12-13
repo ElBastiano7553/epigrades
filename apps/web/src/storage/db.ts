@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { GradeEvent, Goal, ImportRecord, StoredAssessment, StoredScenario } from "./schema";
+import type { GradeEvent, Goal, ImportRecord, StoredAssessment, StoredLinkDecision, StoredScenario, StoredSimulation } from "./schema";
 
 export class EpiGradesDB extends Dexie {
   assessments!: EntityTable<StoredAssessment, "id">;
@@ -8,6 +8,8 @@ export class EpiGradesDB extends Dexie {
   goals!: EntityTable<Goal, "id">;
   scenarios!: EntityTable<StoredScenario, "id">;
   meta!: EntityTable<{ key: string; value: unknown }, "key">;
+  simulations!: EntityTable<StoredSimulation, "officialKey">;
+  linkDecisions!: EntityTable<StoredLinkDecision, "assessmentId">;
 
   constructor(name = "epigrades") {
     super(name);
@@ -33,5 +35,8 @@ export class EpiGradesDB extends Dexie {
             if (a.mapping === undefined) a.mapping = null;
           }),
       );
+    // v3 (2026-12-13, academic reform): two NEW tables only. No existing row is
+    // read, rewritten or deleted, so there is no upgrade function on purpose.
+    this.version(3).stores({ simulations: "officialKey", linkDecisions: "assessmentId" });
   }
 }

@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
-import { Segmented } from "@/components/ui";
+import { Notice, Segmented } from "@/components/ui";
+import { getDB } from "@/storage/client";
+import { syncReferentials } from "@/storage/official";
 import { AUTHOR, COPYRIGHT_YEAR } from "@/author";
 
 const NAV: { href: string; key: MessageKey; icon: ReactNode }[] = [
@@ -27,6 +29,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t, locale, setLocale } = useI18n();
   const path = usePathname();
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const [syncFailed, setSyncFailed] = useState(false);
+  // Q2: first load after a new referential version, one atomic and idempotent transaction.
+  useEffect(() => {
+    if (typeof indexedDB === "undefined") return;
+    void syncReferentials(getDB()).then((r) => { if (!r.ok) setSyncFailed(true); });
+  }, []);
 
   return (
     <div className="flex min-h-dvh">
@@ -65,6 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <LocaleSwitch locale={locale} setLocale={setLocale} label={t("settings.language")} />
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-10">
+          {syncFailed && <div className="mb-6"><Notice tone="error">{t("sync.error")}</Notice></div>}
           {children}
           <footer className="mt-10 space-y-2 text-center md:hidden">
             <p className="text-xs leading-relaxed text-muted">{t("unofficial")}</p>

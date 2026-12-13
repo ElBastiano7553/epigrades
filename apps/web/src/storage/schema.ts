@@ -72,16 +72,42 @@ export type StoredScenario = z.infer<typeof scenarioSchema>;
 
 export const metaSchema = z.object({ key: z.string(), value: z.unknown() });
 
+/**
+ * Simulated grade on an OFFICIAL evaluation (design V2 §4). Lives in its own
+ * table: never in `assessments`, never in `gradeEvents`. Deleted as soon as a
+ * real result is effectively attached to the same evaluation (B5).
+ */
+export const simulationSchema = z.object({
+  officialKey: z.string().min(1).max(100),
+  grade: z.number().min(0).max(20),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  referentialVersion: z.string().max(50),
+});
+export type StoredSimulation = z.infer<typeof simulationSchema>;
+
+/** Student decision on an Auriga proposal (OBM, NUM) or on attaching a manual grade. */
+export const linkDecisionSchema = z.object({
+  assessmentId: z.string().min(1).max(200),
+  officialKey: z.string().min(1).max(100),
+  decision: z.enum(["confirmed", "rejected"]),
+  fingerprint: z.string().max(2000),
+  referentialVersion: z.string().max(50),
+  at: z.string(),
+});
+export type StoredLinkDecision = z.infer<typeof linkDecisionSchema>;
+
 export const BACKUP_FORMAT = "epigrades-backup";
 /**
  * v1: 2026-11-27 first version. v2: assessments gain `semester` and `mapping`.
- * Older backups are accepted and upgraded on restore.
+ * v3 (2026-12-13): `simulations`, `linkDecisions` and `referentialVersion`.
+ * Older backups are accepted and upgraded on restore (missing arrays = empty).
  */
-export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_SCHEMA_VERSION = 3;
 
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
-  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportedAt: z.string(),
   assessments: z.array(storedAssessmentSchema).max(5000),
   gradeEvents: z.array(gradeEventSchema).max(50000),
@@ -89,6 +115,10 @@ export const backupSchema = z.object({
   goals: z.array(goalSchema).max(1000),
   scenarios: z.array(scenarioSchema).max(200),
   meta: z.array(metaSchema).max(100),
+  // v3. Each simulation is tagged so it can never be mistaken for a real grade.
+  simulations: z.array(simulationSchema.extend({ kind: z.literal("simulation") })).max(500).default([]),
+  linkDecisions: z.array(linkDecisionSchema).max(5000).default([]),
+  referentialVersion: z.string().max(50).nullable().default(null),
 });
 export type Backup = z.infer<typeof backupSchema>;
 export type BackupInput = z.input<typeof backupSchema>;
