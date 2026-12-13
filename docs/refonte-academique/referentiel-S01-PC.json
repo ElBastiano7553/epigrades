@@ -1,0 +1,689 @@
+{
+  "version": "2026-12-13.1",
+  "promotion": "2627",
+  "semester": "S01",
+  "track": "PC",
+  "status": "extracted — en attente de validation",
+  "sources": {
+    "ecue_docs": "D:\\Desktop\\prochaines tâches pour claude\\tâches epigrades\\documentations par ECUE",
+    "maquette": "Epure_Maquette_S01_2026.pdf p. 1"
+  },
+  "ecues": [
+    {
+      "id": "S01.AG.ACF",
+      "ue": "AG",
+      "maquetteLabel": "Anglais Communication Formel",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "ACF.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_AG_ACF",
+      "officialTitle": "Anglais Communication Formel",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "Rédaction",
+          "weightPct": 30.0
+        },
+        {
+          "rank": 2,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Compréhension de lecture",
+          "weightPct": 30.0
+        },
+        {
+          "rank": 3,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "Oral - Débats",
+          "weightPct": 40.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.AG.DDRS",
+      "ue": "AG",
+      "maquetteLabel": "DDRS : Atelier système Terre",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "DDRS.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_AG_DDRS1",
+      "officialTitle": "DDRS : Atelier système Terre",
+      "docCoefficient": "1",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "QCM",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.AG.IAG",
+      "ue": "AG",
+      "maquetteLabel": "IA générative au sens large",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": null,
+      "evaluations": [],
+      "weightTotal": null
+    },
+    {
+      "id": "S01.CN.TAA",
+      "ue": "CN",
+      "maquetteLabel": "Types Algébriques Abstraits",
+      "maquetteCoefficient": 2,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "TAA.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_TAA",
+      "officialTitle": "Types Algébriques Abstraits",
+      "docCoefficient": "2",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 30.0
+        },
+        {
+          "rank": 2,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Épreuve écrite",
+          "weightPct": 70.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CN.OAC",
+      "ue": "CN",
+      "maquetteLabel": "Outils d'analyse de circuits : Définitions, Lois et Théorèmes",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "OAC.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_OAC",
+      "officialTitle": "Outils d'analyse de circuits",
+      "docCoefficient": "1",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 10.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 45.0
+        },
+        {
+          "rank": 3,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 45.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CN.MECA",
+      "ue": "CN",
+      "maquetteLabel": "Mécanique du point - Dynamique en référentiel galiléen, cinématique en coordonnées cartésiennes et cylindriques.",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": 1,
+      "scope": "PC",
+      "document": "MECA.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_PC_MECA",
+      "officialTitle": "Mécanique du point - Dynamique en référentiel galiléen, cinématique en coordonnées cartésiennes et cylindriques.",
+      "docCoefficient": "1",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 45.0
+        },
+        {
+          "rank": 2,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 10.0
+        },
+        {
+          "rank": 3,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 45.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CN.OBM",
+      "ue": "CN",
+      "maquetteLabel": "Outils de base mathématiques",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "PC",
+      "document": "OBM.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_PC_OBM",
+      "officialTitle": "Outils de base mathématiques",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "QCM (1h30)",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Contrôle de cours (30 min)",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 3,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Épreuve écrite (2h30)",
+          "weightPct": 60.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CN.DP",
+      "ue": "CN",
+      "maquetteLabel": "Dénombrement et probabilités",
+      "maquetteCoefficient": 4,
+      "maquetteThreshold": 1,
+      "scope": "PC",
+      "document": "DP.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_PC_DP",
+      "officialTitle": "Dénombrement et probabilités",
+      "docCoefficient": "4",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Contrôle de cours (30 min)",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Épreuve écrite (2h)",
+          "weightPct": 60.0
+        },
+        {
+          "rank": 3,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Test moodle",
+          "weightPct": 20.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CN.APIS",
+      "ue": "CN",
+      "maquetteLabel": "Analyse : primitives, intégrales et suites",
+      "maquetteCoefficient": 4,
+      "maquetteThreshold": 1,
+      "scope": "PC",
+      "document": "APIS.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CN_PC_APIS",
+      "officialTitle": "Analyse : primitives, intégrales, suites",
+      "docCoefficient": "4",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests moodle",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Contrôle de cours (1h)",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 3,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Épreuve écrite (3h)",
+          "weightPct": 60.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PI.ADP",
+      "ue": "PI",
+      "maquetteLabel": "Étude de la grammaire, Conjugaison et écriture spontanée.",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "ADP.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PI_ADP",
+      "officialTitle": "Étude de la grammaire, Conjugaison et écriture spontanée.",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "TOEIC 1",
+          "weightPct": 10.0
+        },
+        {
+          "rank": 2,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "Rédaction",
+          "weightPct": 30.0
+        },
+        {
+          "rank": 3,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "Présentation Oral",
+          "weightPct": 30.0
+        },
+        {
+          "rank": 4,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Partiel",
+          "weightPct": 30.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PI.MDT",
+      "ue": "PI",
+      "maquetteLabel": "Méthodologie de Travail",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "MDT.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PI_MDT",
+      "officialTitle": "Méthodologie de Travail",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "QCM final",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PI.GDG",
+      "ue": "PI",
+      "maquetteLabel": "Méthodologie - Gestion du groupe",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "CDG.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PI_GDG",
+      "officialTitle": "Méthodologie - Gestion du groupe",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "QCM Final",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PI.ATEXE",
+      "ue": "PI",
+      "maquetteLabel": "Méthodologie de la Communication Ecrite",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "ATEXE.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PI_ATEXE",
+      "officialTitle": "Méthodologie de la Communication Ecrite",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "RAP",
+          "label": "Rapport",
+          "description": "Rédaction",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PI.ATEXO",
+      "ue": "PI",
+      "maquetteLabel": "Méthodologie de la Communication Orale",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "ATEXO.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PI_ATEXO",
+      "officialTitle": "Méthodologie de la Communication Orale",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "FAF",
+          "label": "Face à face d'évaluation",
+          "description": "Présentation",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.CAML",
+      "ue": "PR",
+      "maquetteLabel": "Caml et récursivité",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "CAML.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_CAML",
+      "officialTitle": "Caml et récursivité",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Epreuve écrite",
+          "weightPct": 70.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "QCMs séminaire",
+          "weightPct": 30.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.LM",
+      "ue": "PR",
+      "maquetteLabel": "Listes et Matrices",
+      "maquetteCoefficient": 3,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "LIMA.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_LIMA",
+      "officialTitle": "Listes et Matrices",
+      "docCoefficient": "3",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 2,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Epreuve écrite",
+          "weightPct": 80.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.PET",
+      "ue": "PR",
+      "maquetteLabel": "Python et Environnement de Travail",
+      "maquetteCoefficient": 2,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "PET.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_PET",
+      "officialTitle": "Python et Environnement de Travail",
+      "docCoefficient": "2",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "FAF",
+          "label": "Face à face d'évaluation",
+          "description": "TP en condition d'exam",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 2,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "La première section de chaque TP mets en pratique un AAV de l'ECUE, obtenir 100% sur les tests de cette section garanti une note ≥ 12. Elle correspond au temps de travail attendu (environ 6h). La seconde section est pour ceux qui souhaitent aller plus loin et dépasser les objectifs, elle permet d'atteindre la note maximale mais ne sont pas requises pour valider l'ECUE.",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 3,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Examen en salle machine d'évaluation de l'ensemble des AAVs de l'ECUE",
+          "weightPct": 60.0
+        },
+        {
+          "rank": 4,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Examen de rattrapage",
+          "weightPct": 0.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.CB",
+      "ue": "PR",
+      "maquetteLabel": "C - Les bases",
+      "maquetteCoefficient": 4,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "C.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_C",
+      "officialTitle": "C - Les bases",
+      "docCoefficient": "4",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen de rattrapage",
+          "weightPct": 0.0
+        },
+        {
+          "rank": 2,
+          "code": "EXO",
+          "label": "Exercices",
+          "description": "La première section de chaque TP mets en pratique un AAV de l'ECUE, obtenir 100% sur les tests de cette section garanti une note ≥ 12. Elle correspond au temps de travail attendu (environ 6h). La seconde section est pour ceux qui souhaitent aller plus loin et dépasser les objectifs, elle permet d'atteindre la note maximale mais ne sont pas requises pour valider l'ECUE.",
+          "weightPct": 20.0
+        },
+        {
+          "rank": 3,
+          "code": "EXF",
+          "label": "Examen final",
+          "description": "Examen en salle machine d'évaluation de l'ensemble des AAVs de l'ECUE",
+          "weightPct": 60.0
+        },
+        {
+          "rank": 4,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "TP en condition d'exam",
+          "weightPct": 20.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.NUM",
+      "ue": "PR",
+      "maquetteLabel": "Numération",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "NUM.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_NUM",
+      "officialTitle": "Numération",
+      "docCoefficient": "1",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 10.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 90.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.PR.BOOL",
+      "ue": "PR",
+      "maquetteLabel": "Algèbre de Boole",
+      "maquetteCoefficient": 2,
+      "maquetteThreshold": 1,
+      "scope": "commun",
+      "document": "BOOL.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_PR_BOOL",
+      "officialTitle": "Algèbre de Boole",
+      "docCoefficient": "2",
+      "docThreshold": "1 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "DMA",
+          "label": "Devoir maison",
+          "description": "Tests Moodle",
+          "weightPct": 10.0
+        },
+        {
+          "rank": 2,
+          "code": "EXA",
+          "label": "Examen",
+          "description": "Examen",
+          "weightPct": 90.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CDSF.PIL",
+      "ue": "CDSF",
+      "maquetteLabel": "Piloter novice - SAE CDSF",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": null,
+      "scope": "commun",
+      "document": "CDSF.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CDSF",
+      "officialTitle": "Specifications document",
+      "docCoefficient": "—",
+      "docThreshold": "0 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "PRJ",
+          "label": "Project",
+          "description": "Final Presentation + report",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    },
+    {
+      "id": "S01.CDSF.CON",
+      "ue": "CDSF",
+      "maquetteLabel": "Concevoir Néophyte - SAE CDSF",
+      "maquetteCoefficient": 1,
+      "maquetteThreshold": null,
+      "scope": "commun",
+      "document": "CDSF.pdf",
+      "officialCode": "2627_I_INF_FISE_S01_CDSF",
+      "officialTitle": "Specifications document",
+      "docCoefficient": "—",
+      "docThreshold": "0 / 20",
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": "PRJ",
+          "label": "Project",
+          "description": "Final Presentation + report",
+          "weightPct": 100.0
+        }
+      ],
+      "weightTotal": 100.0
+    }
+  ]
+}
