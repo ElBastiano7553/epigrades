@@ -1,0 +1,272 @@
+# Rapport d'implémentation — EPIGRADES-ACADEMIC-REFORM-01 (phase C)
+
+Date : 13/12/2026. Branche locale `refonte-academique`. Périmètre : semestre 1, parcours PC.
+
+Légende utilisée dans ce rapport :
+- **Documenté** : décrit dans `CONCEPTION_TECHNIQUE.md` v2 ;
+- **Implémenté** : présent dans le code commité ;
+- **Testé techniquement** : couvert par un test automatique exécuté et réussi ;
+- **Validé dans le navigateur** : vérifié à la main sur le build statique, avec des données synthétiques ;
+- **Non vérifié** : rien de ce qui précède n'a été exécuté.
+
+## 1. Résumé
+
+L'application calcule maintenant à partir des **fiches ECUE officielles** du S1 PC, et plus à partir des coefficients d'Auriga.
+
+- Chaque note Auriga est rattachée à une évaluation de la fiche :
+  - automatiquement quand le code et la pondération sont identiques ;
+  - après confirmation de l'étudiant pour OBM et NUM ;
+  - jamais pour MECA (contradiction), PA (hors périmètre) ou CDSF (information seulement).
+- Les **simulations** sont stockées à part. Elles ne touchent jamais aux notes ni à l'historique. Elles disparaissent quand la vraie note est rattachée.
+- Le tableau de bord ne montre plus d'objectif d'UE ni de statut de semestre. Il affiche :
+  - des moyennes d'UE **indicatives** ;
+  - deux statuts au niveau ECUE seulement : « 10/20 déjà assuré » et « 10/20 n'est plus atteignable avec tes notes réelles » (Q1).
+- « Mes notes » est compacte : une ligne par évaluation officielle, et une fenêtre de détails pour la fiche, le rattachement, la note nécessaire et la simulation.
+
+Vérifications :
+- tests du moteur : **200/200** ;
+- tests web : **64/64** ;
+- typecheck et lint : réussis ;
+- build statique : réussi ;
+- contrôle dans le navigateur : fait.
+
+Deux commits locaux, **aucun push, aucun déploiement**.
+
+## 2. Architecture
+
+```
+packages/engine (TypeScript pur, sans état)
+  curricula/2627-S01-PC-evaluations.ts   référentiel S1 PC (copie du JSON documentaire)
+  curricula/referentials.ts              getReferential(semestre) — S01 seulement
+  official.ts                            linkAuriga, resolveLinks, computeEcue, requiredFor,
+                                         indicativeUEAverage, replacedSimulationKeys
+apps/web
+  storage/official.ts                    simulations, décisions, reconcileInTransaction, syncReferentials
+  storage/repository.ts                  import, saisie, sauvegarde v3 (même transaction que le rapprochement)
+  features/official.ts                   semesterOfficialView : vue calculée pour l'interface
+  features/useOfficialData.ts            lecture IndexedDB réactive (useLiveQuery)
+  components/OfficialGrades.tsx          sections ECUE, fenêtre de détails, simulation, proposition
+```
+
+Principes appliqués :
+- les évaluations officielles sont **dérivées** du référentiel à l'affichage, jamais écrites dans IndexedDB (B3) ;
+- toute écriture qui touche une note et une simulation passe par **une seule transaction Dexie**.
+
+## 3. Fichiers
+
+**Créés**
+- `packages/engine/src/curricula/2627-S01-PC-evaluations.ts`
+- `packages/engine/src/curricula/referentials.ts`
+- `packages/engine/src/official.ts`
+- `packages/engine/test/official.test.ts`
+- `apps/web/src/storage/official.ts`
+- `apps/web/src/features/official.ts`
+- `apps/web/src/features/officialLabels.ts`
+- `apps/web/src/features/useOfficialData.ts`
+- `apps/web/src/components/OfficialGrades.tsx`
+- `apps/web/test/official.test.ts`
+- `docs/refonte-academique/RAPPORT_IMPLEMENTATION.md` (ce fichier)
+
+**Modifiés**
+- `packages/engine/src/index.ts` : exports.
+- `apps/web/src/storage/db.ts` : version 3.
+- `apps/web/src/storage/schema.ts` : sauvegarde v3.
+- `apps/web/src/storage/repository.ts` : import, saisie, suppression, sauvegarde et restauration.
+- `apps/web/src/app/page.tsx` : tableau de bord.
+- `apps/web/src/app/grades/page.tsx` : Mes notes.
+- `apps/web/src/app/import/page.tsx` : PC imposé, badges de rattachement, cases de confirmation.
+- `apps/web/src/app/settings/page.tsx` : « Effacer mes simulations ».
+- `apps/web/src/components/AppShell.tsx` : rapprochement au chargement (Q2).
+- `apps/web/src/components/ui.tsx` : composant `Sheet`.
+- `apps/web/src/i18n/messages.ts` : environ 120 clés FR/EN.
+- `apps/web/vitest.config.mts` : alias via `fileURLToPath`, pour les chemins avec espaces.
+- `apps/web/test/migration.test.ts`, `apps/web/test/import.test.ts` : adaptés (section 9).
+- `docs/refonte-academique/CONCEPTION_TECHNIQUE.md` : v2, plus §13 (écarts).
+- `docs/refonte-academique/DECISIONS_EN_ATTENTE.md`
+- `docs/refonte-academique/HANDOFF.md`
+
+**Supprimés** : aucun fichier.
+
+Code conservé mais plus utilisé par l'interface : `aimSummary.ts`, `ueAim` et `semesterValidation`. Leurs tests restent et passent.
+
+## 4. Modèle de données
+
+IndexedDB `epigrades`, Dexie **version 3**.
+
+| Table | Changement |
+|---|---|
+| `assessments`, `gradeEvents`, `imports`, `goals`, `scenarios` | **Aucun** (forme, ids, contenu) |
+| `simulations` (nouvelle) | `{ officialKey, grade, createdAt, updatedAt, referentialVersion }`, clé `officialKey` |
+| `linkDecisions` (nouvelle) | `{ assessmentId, officialKey, decision, fingerprint, referentialVersion, at }`, clé `assessmentId` |
+| `meta` | Ajout de `referential:S01` (version rapprochée) et `auriga:rawValues` (VA/NV/ABI bruts) ; `track:*` n'est plus écrit ni lu, une valeur existante est conservée |
+
+Sauvegarde JSON **v3** :
+- ajout de `simulations` (chaque objet porte `kind: "simulation"`), `linkDecisions` et `referentialVersion` ;
+- les sauvegardes v1 et v2 sont acceptées ;
+- une simulation sans marqueur fait rejeter toute la sauvegarde ;
+- la version 4 ou plus est rejetée.
+
+## 5. Règles de calcul
+
+Toutes les règles ci-dessous sont **implémentées et testées techniquement** (`packages/engine/test/official.test.ts`).
+
+- **Moyenne provisoire** = Σp·n / Σp, sur les seules évaluations à note réelle rattachée (B2, D14).
+  - Une note absente, VA, NV ou ABI n'est jamais 0.
+  - Un rattrapage à 0 % (PET#4, CB#1) est exclu.
+  - Aucun arrondi interne.
+- **Bornes** :
+  - M_min = Σ_R p·n/100 ;
+  - M_max = M_min + 20·Σ_{U∪S} p/100.
+- **Statuts au niveau ECUE seulement** (B1) :
+  - M_min ≥ 10 → « 10/20 déjà assuré » ;
+  - M_max < 10 → message Q1, accompagné de « Hors éventuels rattrapages ou dispositifs particuliers non pris en compte. Ce n'est pas une décision officielle. »
+  - Uniquement pour une ECUE complète ; jamais pour MECA, IAG ou CDSF.
+- **Note nécessaire** (objectif 10, D12) :
+  - une seule évaluation restante : valeur unique, arrondie **vers le haut** au centième ;
+  - plusieurs évaluations restantes : note uniforme et fourchette (« autres à 20 » / « autres à 0 »), D13 ;
+  - aucun plafonnement : au-delà de 20, impossible ; à 0 ou moins, déjà atteint.
+- **ECUE non calculables** :
+  - MECA : moyenne restreinte aux évaluations fiables, exclusions nommées ;
+  - IAG : « Moyenne indisponible — pondérations inconnues » ;
+  - CDSF : information seulement ;
+  - VA/NV : pas de note nécessaire.
+- **Moyenne d'UE** : indicative seulement (moyenne des ECUE pondérée par les coefficients). Aucune garantie ni aucun statut d'UE ou de semestre.
+
+**Validé dans le navigateur** (export synthétique, notes inventées) :
+- DP : moyenne provisoire 13,5 ; note nécessaire 7,67 (calcul à la main : 540 + 60x = 1000) ; avec une simulation à 12, 12,6.
+- CAML : 8,4, toutes notes connues, message Q1 affiché.
+- TAA, MDT, GDG : coche « déjà assuré ».
+
+## 6. Simulations
+
+Tout ce qui suit est **implémenté et testé techniquement** ; la saisie et l'effacement sont **validés dans le navigateur**.
+
+- La saisie se fait dans la fenêtre de détails (B4). Elle est refusée :
+  - hors de 0–20 ;
+  - sur une ECUE non complète ;
+  - sur un rattrapage ;
+  - sur une évaluation qui a déjà un résultat réel.
+- Les simulations n'apparaissent jamais dans `assessments`, `gradeEvents`, ni dans la moyenne provisoire.
+- Une ligne « Moyenne avec tes simulations » s'affiche séparément.
+- **Suppression immédiate** (B5) dans la **même transaction** que l'écriture de la vraie note :
+  - import d'une note rattachée de façon fiable ;
+  - correction manuelle ;
+  - confirmation d'une proposition ;
+  - restauration d'une sauvegarde ;
+  - mise à jour du référentiel.
+- **Conservation** si la note est proposée, contradictoire, rejetée, ou encore sans valeur.
+- Atomicité testée : un échec au milieu d'un import n'écrit ni la note ni la suppression.
+- Bouton « Effacer mes simulations » dans les Paramètres.
+
+## 7. Rattachements Auriga
+
+**Implémenté et testé techniquement** : les 25 lignes de la matrice donnent 16 automatiques, 1 par ordre (OAC), 3 proposées (OBM ×2, NUM), 1 contradiction (MECA) et 4 PA hors périmètre.
+
+**Validé dans le navigateur** :
+- l'import affiche les mêmes nombres de badges ;
+- les cases de confirmation sont décochées par défaut ;
+- dans « Mes notes », OBM et NUM apparaissent « À confirmer » et sont exclus (Q4) ;
+- « Oui, rattacher » fait entrer la note dans la moyenne (OBM passe à 7), tandis que OBM#2 non confirmé reste exclu ;
+- « Annuler ma décision » la ressort du calcul, sans supprimer de note ni recréer de simulation (Q3).
+
+Autres règles :
+- Une décision est liée à l'empreinte de l'évaluation (`clé|code|pondération|intitulé|description`). Si la fiche change, la décision ne s'applique plus ; elle n'est jamais transférée.
+- Deux notes rattachées à la même évaluation : aucune ne compte.
+- Une saisie manuelle compte seulement après rattachement explicite par l'étudiant.
+- Aucune correspondance n'est déduite d'une simple ressemblance des codes ou des rangs.
+
+## 8. Migrations et contrôles
+
+- **Dexie 2 → 3** : deux tables vides ajoutées, sans fonction d'upgrade.
+  - Testé techniquement sur une copie synthétique représentative : notes Auriga, correction manuelle, ligne PA, saisies manuelles, historique, import, objectif, scénario, meta avec `track:S01 = PA` et un intitulé personnalisé.
+  - Toutes les tables sont **strictement identiques** avant et après.
+- **Rapprochement au premier chargement** (Q2) : une transaction, idempotente.
+  - Testé : il ne supprime que les simulations remplacées et ne réécrit aucune note, aucun historique ni aucune décision.
+  - Un échec n'écrit rien et affiche un avertissement (`sync.error`).
+- **Données réelles de Romain** : aucune migration n'a été lancée sur ses données par mes soins. L'export réel n'a jamais été lu pendant cette phase ni copié dans une fixture.
+  - Incident à signaler : Romain testait l'aperçu local (`127.0.0.1:4173`) en même temps que moi. Un de mes imports de test synthétique s'est appliqué à cette base locale de navigateur.
+    - Il n'a modifié aucune note : 0 ajoutée, 0 mise à jour.
+    - Il a ajouté une entrée d'import et une décision de confirmation OBM. J'ai supprimé cette décision aussitôt.
+    - L'entrée d'import « synthetic.csv » reste dans son historique d'imports de ce navigateur.
+    - Les tests suivants ont été faits sur un autre port (`4174`), donc sur une base séparée.
+    - Il ne s'agit pas du site public.
+
+## 9. Tests exécutés
+
+Commandes lancées avec `corepack pnpm`, le 13/12/2026 :
+
+| Commande | Résultat |
+|---|---|
+| `--filter @epigrades/engine test` | **9 fichiers, 200 tests réussis** (dont 46 dans `official.test.ts`) |
+| `--filter @epigrades/web test` | **8 fichiers, 64 tests réussis** (dont 18 dans `official.test.ts`) |
+| `-r typecheck` | Moteur et web : réussis, sans erreur. L'erreur `LayoutProps` vue avant le premier build n'apparaît plus une fois les types Next générés par `next build`. |
+| `--filter @epigrades/web lint` | 0 erreur, 0 avertissement |
+| `--filter @epigrades/web build` | Export statique réussi, 5 routes |
+
+Tests adaptés, avec leur raison :
+- `migration.test.ts` :
+  - `db.verno` vaut maintenant 3 (au lieu de 2) ;
+  - la sauvegarde exportée est en `schemaVersion` 3 ;
+  - le test de rejet d'une version future utilise 4, puisque 3 est désormais connue.
+- `import.test.ts` :
+  - l'import n'écrit plus le parcours (D11) : le test vérifie que `track:S01` n'est pas créé ;
+  - le second test vérifie qu'une ancienne valeur `PA` est conservée et qu'un plan PA rattache les lignes sans toucher aux notes.
+- Aucun test n'a été supprimé.
+
+Contrôle manuel dans le navigateur intégré (build statique, export synthétique de 25 lignes, base séparée) :
+- import et badges ;
+- tableau de bord, sans « À viser » ni statut d'UE ou de semestre ;
+- « Mes notes » sans aucun champ de saisie dans les lignes ;
+- fenêtre de détails : ouverture au clavier (Entrée), fermeture par Échap avec retour du focus ;
+- simulation ;
+- proposition OBM : confirmation puis annulation ;
+- largeur 375 px : fenêtre en bas d'écran, pas de défilement horizontal ;
+- passage en anglais.
+
+Deux défauts trouvés pendant ce contrôle, corrigés avant le commit :
+- l'étiquette « Pondération inconnue » était affichée deux fois sur IAG ;
+- une proposition confirmée affichait encore la question Oui/Non.
+
+## 10. Tests non exécutés, et pourquoi
+
+- **`apps/web/e2e/smoke.mjs`** : non exécuté.
+  - Il décrit l'ancienne interface (« À viser », choix PC/PA, sauvegarde v2, formulaire toujours visible).
+  - Playwright n'est pas installé dans cette copie de travail.
+  - Je ne l'ai pas réécrit sans pouvoir le lancer : il reste à adapter.
+- **Données réelles** : aucun calcul n'a été vérifié sur ton vrai export, comme demandé. Il faudra le réimporter toi-même pour comparer avec Auriga.
+- **Navigateurs autres que celui intégré** (Safari, Firefox, mobile réel) : non vérifiés.
+- **Lecteur d'écran** : non vérifié. Les étiquettes ARIA sont posées, mais les boutons FR/EN de la langue n'ont pas de nom accessible ; c'est un défaut antérieur, non corrigé ici.
+
+## 11. Limites
+
+- S1 PC seulement. Le S2 affiche les anciennes moyennes (coefficients Auriga), avec la mention « pas de fiche officielle ».
+- Pondérations d'IAG inconnues : aucun calcul. Contradiction MECA : à confirmer par le référent pédagogique.
+- Sens de la note seuil non documenté : affichée en information seulement. Règle des rattrapages inconnue : exclus.
+- La moyenne d'UE est une indication. Les règles de validation d'UE et de semestre ne sont pas confirmées par la scolarité.
+- Les textes des fiches restent en français en mode anglais (ce sont des citations), seul le type d'évaluation est traduit (D10).
+- Le rattachement d'une note manuelle se fait seulement vers une évaluation encore sans résultat de la même ECUE.
+
+## 12. Commits
+
+| Hash | Message | Contenu |
+|---|---|---|
+| `653c028` | Academic reform phase C (engine): S1 PC evaluation referential, Auriga links, ECUE calculations | 5 fichiers moteur : référentiel, rattachement, calculs, 46 tests |
+| `8e8342b` | Academic reform phase C (web): local storage v3, compact "My grades", details sheet, simulations | 19 fichiers web : stockage v3, interface, i18n, 18 nouveaux tests, 2 fichiers de tests adaptés, config vitest |
+| commit suivant (docs) | Academic reform phase C (docs): implementation report, design v2 with Q1–Q4 and deviations | Ce rapport, `CONCEPTION_TECHNIQUE.md` v2 et §13, `DECISIONS_EN_ATTENTE.md`, `HANDOFF.md` |
+
+Les commits antérieurs de la mission sont `eb0d69b` (phase A) et `156f5a0` (phase B v1), sur la base `origin/main` `4e56723`.
+
+## 13. État Git final
+
+Branche `refonte-academique`, 5 commits en avance sur `origin/main`, aucun suivi distant (jamais poussée). L'arbre de travail est propre après le commit de documentation. Le dossier `apps/web/out` (build) est ignoré par Git.
+
+## 14. Confirmation
+
+**Aucun push, aucune pull request, aucun merge et aucun déploiement n'ont eu lieu.**
+
+Aucune modification n'a été faite :
+- à Cloudflare ou au DNS ;
+- au site public ;
+- à un service externe.
+
+Aucune donnée personnelle n'a été envoyée à l'extérieur. Les serveurs utilisés pour la vérification étaient locaux (`127.0.0.1`).

@@ -3,7 +3,8 @@
 ## État au 13/12/2026
 
 - **Point A : validé sous réserves** par Romain (V-A option B). Décisions retenues : D1 B · D2 B (IAG : oral + DM affichés, pondération inconnue) · D3 A · D4 C · D5 : OAC automatique, OBM confirmé par l'étudiant · D6 A (confirmation explicite) · D7 A · D8 I4 · D9 A · D10 A · D11 A · D12 A · D13 : les deux (note uniforme + fourchette 0/20–20/20, et simulation libre) · D14 A. Elles sont intégrées à `REFERENTIEL_ECUE.md` (section 0), `MATRICE_EVALUATIONS.md` et `CONCEPTION_TECHNIQUE.md`.
-- **Point B : en attente.** Questions B1–B6 : `CONCEPTION_TECHNIQUE.md`, section 10.
+- **Point B : conception validée avec corrections** (13/12/2026) : B1 B (garantie au niveau ECUE seulement) · B2 A · B3 A · B4 B (saisie dans les détails) · B5 C (suppression immédiate) · B6 A. Intégré dans `CONCEPTION_TECHNIQUE.md` v2.
+- **Tranché le 13/12/2026** : Q1–Q4 acceptées et implémentation locale autorisée (`CONCEPTION_TECHNIQUE.md` §13, `RAPPORT_IMPLEMENTATION.md`). Push, PR, merge et déploiement restent non autorisés.
 
 ---
 
