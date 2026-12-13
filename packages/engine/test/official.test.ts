@@ -509,3 +509,16 @@ describe("owner's rule: follow the sheet, then deduce; students confirm nothing 
     expect(resolveLinks([graded("PR_PET_EXO", 10, 20)], [], SERVED).get(`${P2}PR_PET_EXO`)!.kind).toBe("confirmed");
   });
 });
+
+describe("display order of an ECUE's evaluations (owner, 2026-12-13)", () => {
+  it("increasing weight, sheet order for ties, retakes last; calculations unchanged", () => {
+    const keys = (id: string, as: RealAssessment[] = []) =>
+      listedEvaluations(computeEcue(ecue(id), { assessments: as, links: resolveLinks(as, [], REF), simulations: {} })).map((v) => v.evaluation.key);
+    // C: Exercices 20 %, TP en condition d'exam 20 %, Examen final 60 % (retake hidden).
+    expect(keys("S01.PR.CB")).toEqual(["S01.PR.CB#2", "S01.PR.CB#4", "S01.PR.CB#3"]);
+    expect(keys("S01.CN.DP")).toEqual(["S01.CN.DP#1", "S01.CN.DP#3", "S01.CN.DP#2"]);
+    expect(keys("S01.PR.CAML")).toEqual(["S01.PR.CAML#2", "S01.PR.CAML#1"]);
+    // A recorded retake comes last.
+    expect(keys("S01.PR.PET", [graded("PR_PET_EXF_2", 15, 0)])).toEqual(["S01.PR.PET#1", "S01.PR.PET#2", "S01.PR.PET#3", "S01.PR.PET#4"]);
+  });
+});

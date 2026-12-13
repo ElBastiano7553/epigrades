@@ -634,5 +634,13 @@ export function ecueTone(c: EcueComputation | null): "secured" | "unreachable" |
  * and a retake never counts (D7).
  */
 export function listedEvaluations(c: EcueComputation): EvaluationView[] {
-  return c.evaluations.filter((v) => !v.evaluation.retake || v.assessmentId !== null || v.pending !== null);
+  // Display order (owner, 2026-12-13): increasing weight, which follows the order the
+  // evaluations take place in the year; sheet order for equal weights; retakes (0 %) and
+  // unknown weights last. Display only: calculations never depend on this order.
+  const rank = (v: EvaluationView) => (v.evaluation.retake || v.evaluation.weightPct === null ? Infinity : v.evaluation.weightPct);
+  return c.evaluations
+    .filter((v) => !v.evaluation.retake || v.assessmentId !== null || v.pending !== null)
+    .map((v, i) => ({ v, i }))
+    .sort((x, y) => rank(x.v) - rank(y.v) || x.i - y.i)
+    .map((x) => x.v);
 }
