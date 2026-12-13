@@ -1,9 +1,9 @@
 {
-  "version": "2026-12-13.1",
+  "version": "2026-12-13.2",
   "promotion": "2627",
   "semester": "S01",
   "track": "PC",
-  "status": "extracted — en attente de validation",
+  "status": "validé comme base de travail sous réserves (point A, 13/12/2026)",
   "sources": {
     "ecue_docs": "D:\\Desktop\\prochaines tâches pour claude\\tâches epigrades\\documentations par ECUE",
     "maquette": "Epure_Maquette_S01_2026.pdf p. 1"
@@ -44,7 +44,8 @@
           "weightPct": 40.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.AG.DDRS",
@@ -67,7 +68,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.AG.IAG",
@@ -77,8 +79,26 @@
       "maquetteThreshold": 1,
       "scope": "commun",
       "document": null,
-      "evaluations": [],
-      "weightTotal": null
+      "evaluations": [
+        {
+          "rank": 1,
+          "code": null,
+          "label": "Oral",
+          "description": "",
+          "weightPct": null,
+          "source": "déclaration de Romain, 13/12/2026"
+        },
+        {
+          "rank": 2,
+          "code": null,
+          "label": "Devoir maison (DM)",
+          "description": "",
+          "weightPct": null,
+          "source": "déclaration de Romain, 13/12/2026"
+        }
+      ],
+      "weightTotal": null,
+      "reliability": "incomplete"
     },
     {
       "id": "S01.CN.TAA",
@@ -108,7 +128,8 @@
           "weightPct": 70.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.CN.OAC",
@@ -145,7 +166,8 @@
           "weightPct": 45.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.CN.MECA",
@@ -182,7 +204,8 @@
           "weightPct": 45.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "contradictory"
     },
     {
       "id": "S01.CN.OBM",
@@ -219,7 +242,8 @@
           "weightPct": 60.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.CN.DP",
@@ -256,7 +280,8 @@
           "weightPct": 20.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.CN.APIS",
@@ -293,7 +318,8 @@
           "weightPct": 60.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PI.ADP",
@@ -337,7 +363,8 @@
           "weightPct": 30.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PI.MDT",
@@ -360,7 +387,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PI.GDG",
@@ -383,7 +411,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PI.ATEXE",
@@ -406,7 +435,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PI.ATEXO",
@@ -429,7 +459,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.CAML",
@@ -459,7 +490,8 @@
           "weightPct": 30.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.LM",
@@ -489,7 +521,8 @@
           "weightPct": 80.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.PET",
@@ -533,7 +566,8 @@
           "weightPct": 0.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.CB",
@@ -577,7 +611,8 @@
           "weightPct": 20.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.NUM",
@@ -607,7 +642,8 @@
           "weightPct": 90.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.PR.BOOL",
@@ -637,7 +673,8 @@
           "weightPct": 90.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "documented"
     },
     {
       "id": "S01.CDSF.PIL",
@@ -660,7 +697,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "information_only"
     },
     {
       "id": "S01.CDSF.CON",
@@ -683,7 +721,8 @@
           "weightPct": 100.0
         }
       ],
-      "weightTotal": 100.0
+      "weightTotal": 100.0,
+      "reliability": "information_only"
     }
   ]
 }

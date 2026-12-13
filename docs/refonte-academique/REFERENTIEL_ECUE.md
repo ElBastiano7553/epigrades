@@ -1,8 +1,25 @@
 # Référentiel académique ECUE — S1 PC et S2 PC (2026-2027)
 
-Mission EPIGRADES-ACADEMIC-REFORM-01, phase A. Version du référentiel : **2026-12-13.1**, statut **extrait, en attente de validation** par Romain. Rien de ce document n'est encore utilisé par l'application.
+Mission EPIGRADES-ACADEMIC-REFORM-01, phase A. Version du référentiel : **2026-12-13.2**, statut **validé comme base de travail, sous réserves** (point A, Romain, 13/12/2026). Validé ne veut pas dire certifié : les réserves de la section 0 restent explicitement marquées et ne sont jamais présentées comme des règles académiques. Rien de ce document n'est encore utilisé par l'application.
 
 Données structurées équivalentes : [`referentiel-S01-PC.json`](referentiel-S01-PC.json) (généré depuis les fiches, mêmes valeurs que ci-dessous).
+
+## 0. Statut après le point de validation A (13/12/2026)
+
+Romain a validé ce référentiel S1 PC comme base de travail (option B), avec les décisions suivantes :
+
+| Élément | Statut retenu | Effet sur les calculs |
+|---|---|---|
+| 19 ECUE RESSOURCE documentées (hors MECA) | **Documenté** : pondérations de la fiche, somme 100 % | Calculs autorisés |
+| CN.MECA | **Contradictoire** : fiche 45/10/45 (référence provisoire) contre `MECA_EXA_2` = 40 dans Auriga. Confirmation pédagogique nécessaire | `MECA_EXA_2` visible, « À vérifier » ; aucune moyenne fiable, aucune note nécessaire |
+| AG.IAG | **Incomplet** : deux évaluations connues par déclaration de Romain (un oral, un devoir maison), sans fiche, **pondération inconnue** | Affichées pour information ; aucun calcul fiable (moyenne, note nécessaire, « 10/20 déjà assuré ») pour IAG ni pour l'UE Agir |
+| CDSF (SAÉ) | **Information seulement** : la fiche est montrée, aucune évaluation officielle rattachée aux ECUE CDSF.PIL / CDSF.CON | Aucun calcul de référentiel pour la SAÉ |
+| OAC, rangs 2 et 3 (2 × EXA 45 % identiques) | Rattachement automatique par ordre **accepté** | Normal |
+| OBM, EXA 20 % (QCM / Contrôle de cours) | Rattachement **proposé**, confirmé par l'étudiant | Note comptée seulement après confirmation |
+| NUM, `EXA_1` (10) ↔ DMA 10 % | Rattachement **proposé**, confirmé par l'étudiant | Idem |
+| Rattrapages à 0 % (C, PET) | Affichés : « Pondération 0 %, règle de remplacement non documentée » | Exclus des moyennes et des notes nécessaires |
+| Note seuil | **Information seulement** (I4) | Jamais utilisée dans un calcul |
+| S2 PC | **Hors phase** : structure de maquette conservée, présentée comme non complète ; aucune extraction | Aucun calcul d'objectif S2 |
 
 ## 1. Sources
 
@@ -64,7 +81,7 @@ Méthode d'extraction : texte et positions extraits avec `pdfplumber` (colonne �
 
 | # | ECUE | Constat | Gravité |
 |---|---|---|---|
-| A1 | AG.IAG | Aucune fiche | Bloque le calcul complet de l'UE Agir |
+| A1 | AG.IAG | Aucune fiche ; un oral et un DM connus par Romain, pondérations inconnues | Bloque tout calcul fiable de l'UE Agir |
 | A2 | CN.MECA | Fiche : EXA 45 % + DMA 10 % + EXA 45 %. Auriga : `CN_PC_MECA_EXA_2` avec coefficient **40**. Contradiction de pondération | Bloque MECA (et la certitude de l'UE Concevoir) |
 | A3 | PR.NUM | Fiche : DMA 10 % + EXA 90 %. Auriga : `EXA_1` (10) + `EXA_2` (90). Même pondération, **type différent** (EXA au lieu de DMA) | Rattachement probable seulement |
 | A4 | CN.OAC, CN.OBM | Deux évaluations de même type et même pondération (OAC : 2 × EXA 45 % « Examen » identiques ; OBM : EXA 20 % QCM et EXA 20 % Contrôle de cours) | Rattachement probable ; sans effet sur les moyennes |
@@ -112,7 +129,15 @@ Ordre de la maquette. `#` = rang de l'évaluation dans l'encadré de la fiche (p
 ### AG.IAG — IA générative au sens large
 
 - UE : Agir S1 (2 ECTS) · coefficient maquette 1 · note seuil maquette 1/20
-- **Aucune fiche ECUE dans le répertoire.** Évaluations, pondérations et code officiel inconnus.
+- **Aucune fiche ECUE dans le répertoire.** Code officiel inconnu (le motif `AG_IAG` n'est pas documenté).
+- Évaluations connues **par déclaration de Romain (13/12/2026), pas par un document officiel** :
+
+| # | Code | Intitulé | Description | Pondération |
+|---|---|---|---|---|
+| 1 | inconnu | Oral | — | **inconnue** |
+| 2 | inconnu | Devoir maison (DM) | — | **inconnue** |
+
+Aucune pondération n'est supposée. Ces lignes sont informatives et n'entrent dans aucun calcul fiable.
 
 ### CN.TAA — Types Algébriques Abstraits
 

@@ -1,6 +1,6 @@
 # Matrice de rapprochement des évaluations — S1 PC
 
-Phase A, version 2026-12-13.1. Compare, pour chaque évaluation officielle (fiches ECUE), ce qu'EpiGrades sait aujourd'hui et ce que contient l'export Auriga réel du 13/12/2026. Aucune note n'est reproduite.
+Version 2026-12-13.2 (décisions du point A intégrées, voir section « Décisions appliquées »). Compare, pour chaque évaluation officielle (fiches ECUE), ce qu'EpiGrades sait aujourd'hui et ce que contient l'export Auriga réel du 13/12/2026. Aucune note n'est reproduite.
 
 Lecture des colonnes :
 - **Présence dans EpiGrades** : EpiGrades ne connaît aujourd'hui que les lignes importées d'Auriga. « Oui » = la ligne existe et correspond sans ambiguïté ; « Partielle » = une ligne existe mais son identification est incertaine ; « Non » = l'évaluation n'existe pas dans EpiGrades.
@@ -24,7 +24,8 @@ Lecture des colonnes :
 | AG.ACF | EXF | Examen final — Compréhension de lecture | 30 % | Non | — (absente de l'export) | Non | `ACF.pdf` p. 1 | Ajouter |
 | AG.ACF | EXO | Exercices — Oral - Débats | 40 % | Non | — (absente de l'export) | Non | `ACF.pdf` p. 1 | Ajouter |
 | AG.DDRS | EXF | Examen final — QCM | 100 % | Non | — (absente de l'export) | Non | `DDRS.pdf` p. 1 | Ajouter |
-| AG.IAG | — | (aucune fiche) | — | Non | Inconnue | — | — | À vérifier |
+| AG.IAG | inconnu | Oral (déclaration de Romain) | inconnue | Non | Inconnue | Non | aucune fiche | Ajouter (information, pondération inconnue) |
+| AG.IAG | inconnu | Devoir maison (déclaration de Romain) | inconnue | Non | Inconnue | Non | aucune fiche | Ajouter (information, pondération inconnue) |
 | CN.TAA | DMA | Devoir maison — Tests Moodle | 30 % | Oui | Confirmée — `CN_TAA_DMA` (30) | Oui | `TAA.pdf` p. 1 | Conserver |
 | CN.TAA | EXF | Examen final — Épreuve écrite | 70 % | Oui | Confirmée — `CN_TAA_EXF` (70) | Oui | `TAA.pdf` p. 1 | Conserver |
 | CN.OAC | DMA | Devoir maison — Tests Moodle | 10 % | Non | — (absente de l'export) | Non | `OAC.pdf` p. 1 | Ajouter |
@@ -80,7 +81,7 @@ Lecture des colonnes :
 | Correspondances probables | 4 (`CN_OAC_EXA_2`, `CN_PC_OBM_EXA_1`, `CN_PC_OBM_EXA_2`, `PR_NUM_EXA_1`) |
 | Correspondances inconnues | 1 (`CN_PC_MECA_EXA_2`, coefficient 40 contre 45 % dans la fiche) |
 | Évaluations officielles absentes de l'export | 24 : 21 « Ajouter » + 3 « À vérifier » (2 rattrapages à 0 %, évaluation CDSF) |
-| ECUE sans fiche | 1 (AG.IAG) |
+| ECUE sans fiche | 1 (AG.IAG : 2 évaluations déclarées, pondérations inconnues) |
 
 ## Écarts avec EpiGrades aujourd'hui
 
@@ -88,3 +89,15 @@ Lecture des colonnes :
 - Les **coefficients** d'évaluation utilisés aujourd'hui sont ceux de l'export : identiques aux fiches pour 20 lignes sur 21 ; MECA diffère (A2).
 - Les **coefficients d'ECUE** de la maquette sont identiques aux fiches (aucune correction).
 - Les **motifs de code** connus du moteur (`codePatterns`) ne couvrent pas DDRS, APIS, ATEXE, ATEXO, LIMA, C, BOOL : les futures lignes de ces ECUE arriveraient aujourd'hui en « À vérifier ». Les codes officiels des fiches permettent de les ajouter avec le statut « documenté ».
+
+## Décisions appliquées (point A, 13/12/2026)
+
+| Ligne | Avant | Après |
+|---|---|---|
+| `CN_OAC_EXA_2` → OAC rang 3 | Probable | **Rattachement automatique accepté** (évaluations jumelles strictement identiques, D5) |
+| `CN_PC_OBM_EXA_1` / `EXA_2` → OBM rangs 1 / 2 | Probable | **Proposé, confirmation de l'étudiant requise** (D5) |
+| `PR_NUM_EXA_1` → NUM rang 1 (DMA 10 %) | Probable | **Proposé, confirmation de l'étudiant requise** (D6) |
+| `CN_PC_MECA_EXA_2` | Inconnue | **À vérifier**, MECA « pondérations contradictoires », confirmation pédagogique nécessaire (D3) |
+| CDSF PRJ 100 % | À vérifier | **Information seulement**, aucun rattachement (D4) |
+| Rattrapages C et PET (0 %) | À vérifier | **Affichés, exclus des calculs** (D7) |
+| AG.IAG | sans évaluation | **2 évaluations informatives**, pondération inconnue (D2) |

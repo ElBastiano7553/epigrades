@@ -1,4 +1,15 @@
-# Décisions en attente — point de validation A
+# Décisions — points de validation
+
+## État au 13/12/2026
+
+- **Point A : validé sous réserves** par Romain (V-A option B). Décisions retenues : D1 B · D2 B (IAG : oral + DM affichés, pondération inconnue) · D3 A · D4 C · D5 : OAC automatique, OBM confirmé par l'étudiant · D6 A (confirmation explicite) · D7 A · D8 I4 · D9 A · D10 A · D11 A · D12 A · D13 : les deux (note uniforme + fourchette 0/20–20/20, et simulation libre) · D14 A. Elles sont intégrées à `REFERENTIEL_ECUE.md` (section 0), `MATRICE_EVALUATIONS.md` et `CONCEPTION_TECHNIQUE.md`.
+- **Point B : en attente.** Questions B1–B6 : `CONCEPTION_TECHNIQUE.md`, section 10.
+
+---
+
+Texte d'origine du point A, conservé pour la traçabilité :
+
+## Point A
 
 Phase A, 2026-12-13. Chaque décision a une recommandation. Tant qu'elle n'est pas prise, rien n'est implémenté sur le point concerné.
 
