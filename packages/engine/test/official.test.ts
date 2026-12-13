@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   computeEcue,
+  ecueTone,
   evaluationFingerprint,
   findOfficialEvaluation,
   indicativeUEAverage,
@@ -133,7 +134,10 @@ describe("decisions and resolution", () => {
   });
 
   it("a decision is never moved to another evaluation (other key or changed evaluation)", () => {
-    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#2", "confirmed")], REF).get(obm1.id)!.effective).toBe(false);
+    // Adapted 2026-12-13: the student may name the strict twin (same code, same 20 %) of the
+    // proposal — they know which exam it was — but never another evaluation (60 % written exam).
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#3", "confirmed")], REF).get(obm1.id)!.effective).toBe(false);
+    expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#2", "confirmed")], REF).get(obm1.id)).toMatchObject({ effective: true, officialKey: "S01.CN.OBM#2", placement: "S01.CN.OBM#2" });
     expect(resolveLinks([obm1], [decide(obm1.id, "S01.CN.OBM#1", "confirmed", "stale")], REF).get(obm1.id)!.effective).toBe(false);
     // Confirming an automatic or contradictory link changes nothing.
     const meca = graded("CN_PC_MECA_EXA_2", 15, 40);
@@ -316,5 +320,104 @@ describe("UE and simulations bookkeeping", () => {
     const rows = [graded("CN_PC_DP_EXA_1", 15, 20), pending("CN_PC_DP_EXA_2", 60), graded("CN_PC_OBM_EXA_1", 9, 20), { ...pending("PR_NUM_EXA_2", 90), rawValue: "ABI" }];
     const links = resolveLinks(rows, [], REF);
     expect([...replacedSimulationKeys(links, rows)].sort()).toEqual(["S01.CN.DP#1", "S01.PR.NUM#2"]);
+  });
+});
+
+describe("one row per official evaluation (no duplicate, 2026-12-13)", () => {
+  const obm = ecue("S01.CN.OBM");
+  const meca = ecue("S01.CN.MECA");
+  const fp = (key: string) => evaluationFingerprint(findOfficialEvaluation(REF, key)!.evaluation);
+  const dec = (id: string, key: string, decision: "confirmed" | "rejected"): LinkDecision =>
+    ({ assessmentId: id, officialKey: key, decision, fingerprint: fp(key), referentialVersion: REF.version, at: "" });
+  const obmRows = () => [graded("CN_PC_OBM_EXA_1", 7, 20), graded("CN_PC_OBM_EXA_2", 10, 20), graded("CN_PC_OBM_EXA_3", 14, 60)];
+
+  it("OBM: three Auriga rows on the three sheet evaluations, proposals shown in place and not counted", () => {
+    const [e1, e2, e3] = obmRows();
+    const c = compute(obm, [e1!, e2!, e3!]);
+    expect(c.evaluations).toHaveLength(3);
+    expect(c.unplaced).toEqual([]);
+    expect(c.evaluations.map((v) => [v.evaluation.key, v.state, v.assessmentId, v.pending?.assessmentId ?? null, v.pending?.grade ?? null])).toEqual([
+      ["S01.CN.OBM#1", "U", null, e1!.id, 7],
+      ["S01.CN.OBM#2", "U", null, e2!.id, 10],
+      ["S01.CN.OBM#3", "R", e3!.id, null, null],
+    ]);
+    expect(c.average.value).toBe(14); // only the automatic 60 % row counts (Q4)
+    expect(c.notCounted).toEqual([e1!.id, e2!.id]); // still named as excluded
+  });
+
+  it("OBM: the student may confirm a row on its 20 % twin; each grade counts once", () => {
+    const rows = obmRows();
+    // The student knows EXA_1 was the course test (#2) and EXA_2 the MCQ (#1).
+    const c = compute(obm, rows, {}, [dec(rows[0]!.id, "S01.CN.OBM#2", "confirmed"), dec(rows[1]!.id, "S01.CN.OBM#1", "confirmed")]);
+    expect(c.evaluations.map((v) => [v.state, v.assessmentId, v.pending])).toEqual([
+      ["R", rows[1]!.id, null],
+      ["R", rows[0]!.id, null],
+      ["R", rows[2]!.id, null],
+    ]);
+    // (20×10 + 20×7 + 60×14) / 100 = 1180 / 100 = 11.8
+    expect(c.average.value).toBeCloseTo(11.8, 12);
+    expect(c.unplaced).toEqual([]);
+    // Only one confirmed on #2: the other proposal (#2 too) cannot sit there → its own row, still not counted.
+    const half = compute(obm, rows, {}, [dec(rows[0]!.id, "S01.CN.OBM#2", "confirmed")]);
+    expect(half.unplaced).toEqual([rows[1]!.id]);
+    expect(half.evaluations[0]!.pending).toBeNull();
+    // (20×7 + 60×14) / 80 = 980 / 80 = 12.25
+    expect(half.average.value).toBeCloseTo(12.25, 12);
+  });
+
+  it("a rejected proposal leaves the evaluation free and gets its own row (to check)", () => {
+    const rows = obmRows();
+    const c = compute(obm, rows, {}, [dec(rows[0]!.id, "S01.CN.OBM#1", "rejected")]);
+    expect(c.evaluations[0]!.pending).toBeNull();
+    expect(c.unplaced).toEqual([rows[0]!.id]);
+  });
+
+  it("MECA: EXA_2 shown on the second sheet exam, contradiction kept, never counted, no guarantee", () => {
+    const exa2 = graded("CN_PC_MECA_EXA_2", 3, 40);
+    const c = compute(meca, [exa2]);
+    expect(c.evaluations).toHaveLength(3);
+    expect(c.unplaced).toEqual([]);
+    expect(c.evaluations.map((v) => [v.evaluation.key, v.evaluation.weightPct, v.state, v.pending?.kind ?? null])).toEqual([
+      ["S01.CN.MECA#1", 45, "U", null],
+      ["S01.CN.MECA#2", 10, "U", null],
+      ["S01.CN.MECA#3", 45, "U", "contradiction"],
+    ]);
+    expect(c.blocked).toBe("contradictory");
+    expect(c.average.value).toBeNull();
+    expect(c.status).toBeNull();
+  });
+
+  it("the colour status never uses simulations", () => {
+    const dp = ecue("S01.CN.DP");
+    const rows = [graded("CN_PC_DP_EXA_1", 15, 20), graded("CN_PC_DP_DMA", 12, 20)];
+    expect(compute(dp, rows).status).toBeNull();
+    expect(compute(dp, rows, { "S01.CN.DP#2": 20 }).status).toBeNull(); // 20 simulated: still not secured
+    expect(compute(dp, rows, { "S01.CN.DP#2": 0 }).status).toBeNull(); // 0 simulated: still reachable
+  });
+});
+
+describe("dashboard colour (ecueTone)", () => {
+  it("green when secured, red when unreachable, neutral otherwise or when not reliable", () => {
+    const taa = ecue("S01.CN.TAA");
+    // TAA: DMA 30 %, EXF 70 %. 10 at DMA, 14 at EXF → 3 + 9.8 = 12.8 ≥ 10, all known: secured.
+    expect(ecueTone(compute(taa, [graded("CN_TAA_DMA", 10, 30), graded("CN_TAA_EXF", 14, 70)]))).toBe("secured");
+    const caml = ecue("S01.PR.CAML");
+    // CAML: EXA 30 %, EXF 70 %. 7 and 9 → 2.1 + 6.3 = 8.4 < 10, nothing left: unreachable.
+    expect(ecueTone(compute(caml, [graded("PR_CAML_EXA", 7, 30), graded("PR_CAML_EXF", 9, 70)]))).toBe("unreachable");
+    // Only EXA at 7 → max 2.1 + 14 = 16.1: reachable → neutral (white), even below 10.
+    expect(ecueTone(compute(caml, [graded("PR_CAML_EXA", 7, 30)]))).toBe("neutral");
+    // Not reliable: MECA (contradiction), IAG (unknown weights), CDSF, no sheet → always neutral.
+    expect(ecueTone(compute(ecue("S01.CN.MECA"), [graded("CN_PC_MECA_EXA_2", 0, 40), graded("CN_PC_MECA_DMA", 0, 10)]))).toBe("neutral");
+    expect(ecueTone(compute(ecue("S01.AG.IAG"), []))).toBe("neutral");
+    expect(ecueTone(compute(ecue("S01.CDSF.PIL"), []))).toBe("neutral");
+    expect(ecueTone(null)).toBe("neutral");
+  });
+
+  it("simulations never change the colour", () => {
+    const caml = ecue("S01.PR.CAML");
+    const rows = [graded("PR_CAML_EXA", 2, 30)];
+    // 0.6 + 14 = 14.6 → reachable; a simulated 0 would make it unreachable, a simulated 20 secured: ignored.
+    expect(ecueTone(compute(caml, rows, { "S01.PR.CAML#2": 0 }))).toBe("neutral");
+    expect(ecueTone(compute(caml, [graded("PR_CAML_EXA", 20, 30)], { "S01.PR.CAML#2": 20 }))).toBe("neutral");
   });
 });

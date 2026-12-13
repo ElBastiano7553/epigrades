@@ -32,11 +32,12 @@ import type { StoredAssessment } from "@/storage/schema";
 
 export type DialogTarget = { kind: "official"; subjectId: string; key: string } | { kind: "assessment"; id: string };
 
-type Tag = "simulated" | "retake" | "toConfirm" | "toCheck" | "weightUnknown" | "notCounted";
+type Tag = "simulated" | "retake" | "toConfirm" | "contradiction" | "toCheck" | "weightUnknown" | "notCounted";
 const TAG_TONE: Record<Tag, string> = {
   simulated: "bg-accent/10 text-accent",
   retake: "bg-hover text-muted",
   toConfirm: "bg-warn/10 text-warn",
+  contradiction: "bg-warn/10 text-warn",
   toCheck: "bg-warn/10 text-warn",
   weightUnknown: "bg-hover text-muted",
   notCounted: "bg-hover text-muted",
@@ -99,7 +100,8 @@ export function EcueSection({ e, data, view, open }: { e: EcueView; data: Offici
   const { t, locale } = useI18n();
   const c = e.comp!;
   const headingId = useId();
-  const notCounted = e.assessments.filter((a) => c.notCounted.includes(a.id));
+  // Only rows that stand for no official evaluation get their own line (no duplicate).
+  const notCounted = e.assessments.filter((a) => c.unplaced.includes(a.id));
   return (
     <section aria-labelledby={headingId} data-ecue={e.subject.id}>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
@@ -113,7 +115,7 @@ export function EcueSection({ e, data, view, open }: { e: EcueView; data: Offici
             const a = v.assessmentId ? data.assessments.find((x) => x.id === v.assessmentId) : undefined;
             const label = officialEvalLabel(v.evaluation, locale, t, a ? data.custom[a.id] : null);
             return (
-              <Row key={v.evaluation.key} testId="official-row" onOpen={() => open({ kind: "official", subjectId: e.subject.id, key: v.evaluation.key })}
+              <Row key={v.evaluation.key} testId="official-row" pending={v.pending?.assessmentId} onOpen={() => open({ kind: "official", subjectId: e.subject.id, key: v.evaluation.key })}
                 label={<>{label.main}{label.kind && <span className="text-muted"> · {label.kind}</span>}{label.custom && <> <LabelTag kind="custom" /></>}</>}
                 openLabel={t("grades.openDetails", { label: label.main })}
                 weight={weightText(v.evaluation.weightPct, t, locale)}
@@ -140,10 +142,10 @@ export function EcueSection({ e, data, view, open }: { e: EcueView; data: Offici
   );
 }
 
-function Row({ label, weight, value, onOpen, openLabel, state, testId }: { label: ReactNode; weight: string; value: ReactNode; onOpen: () => void; openLabel: string; state: string; testId: string }) {
+function Row({ label, weight, value, onOpen, openLabel, state, testId, pending }: { label: ReactNode; weight: string; value: ReactNode; onOpen: () => void; openLabel: string; state: string; testId: string; pending?: string }) {
   return (
     <li>
-      <button type="button" data-testid={testId} data-state={state} aria-label={openLabel} onClick={onOpen}
+      <button type="button" data-testid={testId} data-state={state} data-pending={pending} aria-label={openLabel} onClick={onOpen}
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:bg-hover/60 focus-visible:outline-none md:min-h-10">
         <span className="min-w-0 flex-1 break-words text-[15px] leading-snug md:text-sm">{label}</span>
         <span className="num w-20 shrink-0 text-right text-[13px] text-muted md:text-xs">{weight}</span>
@@ -162,6 +164,11 @@ function assessmentValue(a: StoredAssessment, raw: Record<string, string>, t: Re
 
 function EvalValue({ v, c }: { v: EvaluationView; c: EcueComputation }) {
   const { t, locale } = useI18n();
+  if (v.pending) {
+    // Auriga grade standing for this evaluation but not counted (proposal or MECA contradiction).
+    const shown = v.pending.rawValue ?? (v.pending.grade !== null ? formatGrade(v.pending.grade, locale) : t("common.none"));
+    return <span className="whitespace-nowrap"><span className="text-muted">{shown}</span> <StateTag tag={v.pending.kind === "proposed" ? "toConfirm" : "contradiction"} /></span>;
+  }
   if (v.state === "R") return <span className={`font-semibold ${gradeTone(v.grade)}`}>{formatGrade(v.grade, locale)}</span>;
   if (v.state === "S") return <span className="whitespace-nowrap"><span className="italic text-accent">{formatGrade(v.simulated, locale)}</span> <StateTag tag="simulated" /></span>;
   if (v.state === "X") {
@@ -256,8 +263,10 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
   const c = e.comp!;
   const src = ev.source;
   // Auriga rows proposing this evaluation (OBM, NUM), still waiting for the student (or rejected).
-  const proposals = [...view.links.values()].filter((l) => l.kind === "proposed" && l.officialKey === ev.key && !l.effective);
+  const proposals = [...view.links.values()].filter((l) => l.kind === "proposed" && l.officialKey === ev.key && !l.effective && l.decision === null);
   const link = a ? view.links.get(a.id) : undefined;
+  const pa = v.pending ? data.assessments.find((x) => x.id === v.pending!.assessmentId) : undefined;
+  const plink = pa ? view.links.get(pa.id) : undefined;
   return (
     <>
       <Block title={t("dlg.official")}>
@@ -278,8 +287,21 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
             <Item k={t("dlg.provenance")}>{t(`provenance.${a.provenance}` as MessageKey)}</Item>
             <Item k={t("dlg.link")}>{linkText(link, t)}</Item>
           </Dl>
+        ) : pa ? (
+          <Dl>
+            <Item k={t("dlg.grade")}><span className="num font-semibold text-muted">{assessmentValue(pa, data.raw, t, locale)}</span> <StateTag tag={v.pending!.kind === "proposed" ? "toConfirm" : "contradiction"} /></Item>
+            <Item k={t("dlg.aurigaCode")}><code className="break-all font-mono">{pa.id}</code></Item>
+            {pa.coefficient !== null && <Item k={t("dlg.aurigaWeight")}>{formatGrade(pa.coefficient, locale)} %</Item>}
+            <Item k={t("dlg.provenance")}>{t(`provenance.${pa.provenance}` as MessageKey)}</Item>
+            <Item k={t("dlg.link")}>{linkText(plink, t)}</Item>
+          </Dl>
         ) : (
           <p className="text-muted">{t("dlg.noResult")}</p>
+        )}
+        {v.pending?.kind === "contradiction" && pa && (
+          <p data-testid="contradiction" className="mt-2 text-[13px] text-ink-2">
+            {t("dlg.contradiction", { auriga: formatGrade(pa.coefficient, locale), sheet: formatGrade(ev.weightPct, locale) })}
+          </p>
         )}
         {link && ((link.kind === "proposed" && link.decision === "confirmed") || (link.kind === "manual" && link.effective)) && (
           <button type="button" className={`${buttonCls.ghost} mt-1 underline underline-offset-2`} onClick={() => void cancelLinkDecision(getDB(), a!.id)}>
@@ -289,9 +311,9 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
         {proposals.map((p) => {
           const pa = data.assessments.find((x) => x.id === p.assessmentId);
           if (!pa) return null;
-          return <ProposalBox key={p.assessmentId} link={p} a={pa} evLabel={officialEvalLabel(ev, locale, t).main} raw={data.raw} />;
+          return <ProposalBox key={p.assessmentId} link={p} a={pa} evLabel={officialEvalLabel(ev, locale, t).main} raw={data.raw} ecue={e} />;
         })}
-        {a && <AssessmentActions a={a} data={data} onEdit={onEdit} onClose={onClose} />}
+        {(a ?? pa) && <AssessmentActions a={(a ?? pa)!} data={data} onEdit={onEdit} onClose={onClose} />}
       </Block>
 
       <Block title={t("dlg.goal")} testId="goal-block">
@@ -390,17 +412,26 @@ function SimulationForm({ officialKey, current }: { officialKey: string; current
   );
 }
 
-function ProposalBox({ link, a, evLabel, raw }: { link: ResolvedLink; a: StoredAssessment; evLabel: string; raw: Record<string, string> }) {
+function ProposalBox({ link, a, evLabel, raw, ecue }: { link: ResolvedLink; a: StoredAssessment; evLabel: string; raw: Record<string, string>; ecue?: EcueView }) {
   const { t, locale } = useI18n();
+  // Strict twins (same code, same weight): the student may say which exam it actually was.
+  const others = link.candidates.filter((k) => k !== link.officialKey)
+    .map((k) => ecue?.official?.evaluations.find((x) => x.key === k))
+    .filter((x): x is NonNullable<typeof x> => x !== undefined);
   return (
     <div data-testid="proposal" className="mt-3 rounded-lg bg-warn/8 p-3 text-[13px] ring-1 ring-inset ring-warn/25">
       <p className="mb-2">{t("prop.question", { code: a.id.split("_").slice(5).join("_") || a.id, grade: assessmentValue(a, raw, t, locale), label: evLabel })}</p>
       {link.decision === "rejected" ? (
         <p className="text-muted">{t("link.proposedRejected")} · <button type="button" className="underline underline-offset-2" onClick={() => void cancelLinkDecision(getDB(), a.id)}>{t("prop.cancel")}</button></p>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonCls.primary} onClick={() => void confirmLink(getDB(), a.id, link.officialKey!)}>{t("prop.yes")}</button>
           <button type="button" className={buttonCls.secondary} onClick={() => void rejectLink(getDB(), a.id, link.officialKey!)}>{t("prop.no")}</button>
+          {others.map((o) => (
+            <button key={o.key} type="button" className={buttonCls.secondary} onClick={() => void confirmLink(getDB(), a.id, o.key)}>
+              {t("prop.other", { label: officialEvalLabel(o, locale, t).main })}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -448,7 +479,7 @@ function AssessmentDetails({ a, view, data, onEdit, onClose }: { a: StoredAssess
           {view && <Item k={t("dlg.link")}>{linkText(link, t)}</Item>}
         </Dl>
         {link?.kind === "proposed" && target && link.decision !== "confirmed" && (
-          <ProposalBox link={link} a={a} evLabel={officialEvalLabel(target.evaluation, locale, t).main} raw={data.raw} />
+          <ProposalBox link={link} a={a} evLabel={officialEvalLabel(target.evaluation, locale, t).main} raw={data.raw} ecue={e} />
         )}
         {link && ((link.kind === "proposed" && link.decision === "confirmed") || (link.kind === "manual" && link.effective)) && (
           // Q3: cancelling never re-creates a deleted simulation and never deletes a grade.

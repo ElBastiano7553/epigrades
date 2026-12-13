@@ -106,6 +106,17 @@ export interface AurigaLink {
   subjectId: string | null;
   /** Target evaluation for confirmed / twin_order / proposed. */
   officialKey: string | null;
+  /**
+   * Evaluations the student may confirm this row for: the proposed one and, for OBM,
+   * its strictly equivalent twins (same code, same weight). Empty when no choice applies.
+   */
+  candidates: string[];
+  /**
+   * Official evaluation this row stands for in the list, even when it never counts
+   * (proposed, MECA contradiction: rank of the Auriga suffix among the same code).
+   * Display only: one row per evaluation, never a calculation.
+   */
+  placement: string | null;
 }
 
 const sameWeight = (a: number | null, b: number | null) => a !== null && b !== null && Math.abs(a - b) < EPS;
@@ -113,10 +124,10 @@ const sameWeight = (a: number | null, b: number | null) => a !== null && b !== n
 /** Links one Auriga row (full code + coefficient) to an official evaluation. Pure. */
 export function linkAuriga(code: string, coefficient: number | null, ref: Referential): AurigaLink {
   const parsed = parseCode(code);
-  if (parsed.track === "PA") return { kind: "out_of_scope", subjectId: null, officialKey: null };
+  if (parsed.track === "PA") return { kind: "out_of_scope", subjectId: null, officialKey: null, candidates: [], placement: null };
   const ecue = ref.ecues.find((e) => e.officialCode !== null && code.startsWith(`${e.officialCode}_`));
-  if (!ecue) return { kind: "unknown", subjectId: null, officialKey: null };
-  const none = (kind: LinkKind): AurigaLink => ({ kind, subjectId: ecue.subjectId, officialKey: null });
+  if (!ecue) return { kind: "unknown", subjectId: null, officialKey: null, candidates: [], placement: null };
+  const none = (kind: LinkKind, placement: string | null = null): AurigaLink => ({ kind, subjectId: ecue.subjectId, officialKey: null, candidates: [], placement });
   if (ecue.reliability === "information_only") return none("information_only");
   if (ecue.reliability === "incomplete") return none("unknown");
 
@@ -127,19 +138,24 @@ export function linkAuriga(code: string, coefficient: number | null, ref: Refere
 
   const byCode = ecue.evaluations.filter((e) => e.code === short);
   const byCodeAndWeight = byCode.filter((e) => sameWeight(e.weightPct, coefficient));
-  const to = (kind: LinkKind, e: OfficialEvaluation): AurigaLink => ({ kind, subjectId: ecue.subjectId, officialKey: e.key });
+  const to = (kind: LinkKind, e: OfficialEvaluation, candidates: string[] = []): AurigaLink =>
+    ({ kind, subjectId: ecue.subjectId, officialKey: e.key, candidates, placement: e.key });
 
   if (byCodeAndWeight.length === 1) return to("confirmed", byCodeAndWeight[0]!);
   if (byCodeAndWeight.length > 1) {
     if (n === null || n < 1 || n > byCodeAndWeight.length) return none("unknown");
     const first = byCodeAndWeight[0]!;
     const twins = byCodeAndWeight.every((e) => e.label === first.label && e.description === first.description && e.weightPct === first.weightPct);
-    return to(twins ? "twin_order" : "proposed", byCodeAndWeight[n - 1]!);
+    return twins ? to("twin_order", byCodeAndWeight[n - 1]!) : to("proposed", byCodeAndWeight[n - 1]!, byCodeAndWeight.map((e) => e.key));
   }
   // No evaluation with this code and this weight.
   const byWeight = ecue.evaluations.filter((e) => sameWeight(e.weightPct, coefficient));
-  if (byWeight.length === 1 && byCode.length > 0) return to("proposed", byWeight[0]!); // NUM (D6)
-  if (byCode.length > 0) return none("contradiction"); // MECA (D3)
+  if (byWeight.length === 1 && byCode.length > 0) return to("proposed", byWeight[0]!, [byWeight[0]!.key]); // NUM (D6)
+  if (byCode.length > 0) {
+    // MECA (D3): never attached; shown on the evaluation of the same code at the Auriga rank.
+    const at = n !== null && n >= 1 && n <= byCode.length ? byCode[n - 1]! : byCode.length === 1 ? byCode[0]! : null;
+    return none("contradiction", at?.key ?? null);
+  }
   return none("unknown");
 }
 
@@ -179,13 +195,17 @@ export interface ResolvedLink {
   effective: boolean;
   /** The student's decision when it applies to the current proposal. */
   decision: "confirmed" | "rejected" | null;
+  /** See AurigaLink.candidates. */
+  candidates: string[];
+  /** See AurigaLink.placement (the confirmed evaluation once confirmed). */
+  placement: string | null;
 }
 
 const isManualId = (id: string) => id.startsWith("manual:");
 
-function validDecision(d: LinkDecision | undefined, key: string | null, ref: Referential): LinkDecision | null {
-  if (!d || key === null || d.officialKey !== key) return null;
-  const found = findOfficialEvaluation(ref, key);
+function validDecision(d: LinkDecision | undefined, keys: readonly string[], ref: Referential): LinkDecision | null {
+  if (!d || !keys.includes(d.officialKey)) return null;
+  const found = findOfficialEvaluation(ref, d.officialKey);
   if (!found || evaluationFingerprint(found.evaluation) !== d.fingerprint) return null;
   return d;
 }
@@ -208,17 +228,20 @@ export function resolveLinks(
   for (const a of assessments) {
     if (isManualId(a.id)) {
       const d = byId.get(a.id);
-      const ok = d && d.decision === "confirmed" ? validDecision(d, d.officialKey, ref) : null;
+      const ok = d && d.decision === "confirmed" ? validDecision(d, [d.officialKey], ref) : null;
       const found = ok ? findOfficialEvaluation(ref, ok.officialKey) : null;
       out.set(a.id, found
-        ? { assessmentId: a.id, kind: "manual", subjectId: found.ecue.subjectId, officialKey: ok!.officialKey, effective: true, decision: "confirmed" }
-        : { assessmentId: a.id, kind: "manual", subjectId: a.subjectId, officialKey: null, effective: false, decision: null });
+        ? { assessmentId: a.id, kind: "manual", subjectId: found.ecue.subjectId, officialKey: ok!.officialKey, effective: true, decision: "confirmed", candidates: [], placement: ok!.officialKey }
+        : { assessmentId: a.id, kind: "manual", subjectId: a.subjectId, officialKey: null, effective: false, decision: null, candidates: [], placement: null });
       continue;
     }
     const l = linkAuriga(a.id, a.coefficient, ref);
-    const d = l.kind === "proposed" ? validDecision(byId.get(a.id), l.officialKey, ref) : null;
+    // A confirmation may name the proposed evaluation or one of its strict twins (same code
+    // and weight): the student knows which exam it was. Never any other evaluation.
+    const d = l.kind === "proposed" ? validDecision(byId.get(a.id), l.candidates, ref) : null;
     const effective = l.kind === "confirmed" || l.kind === "twin_order" || (l.kind === "proposed" && d?.decision === "confirmed");
-    out.set(a.id, { assessmentId: a.id, kind: l.kind, subjectId: l.subjectId, officialKey: l.officialKey, effective, decision: d?.decision ?? null });
+    const key = d?.decision === "confirmed" ? d.officialKey : l.officialKey;
+    out.set(a.id, { assessmentId: a.id, kind: l.kind, subjectId: l.subjectId, officialKey: key, effective, decision: d?.decision ?? null, candidates: l.candidates, placement: d?.decision === "confirmed" ? d.officialKey : l.placement });
   }
   const perKey = new Map<string, string[]>();
   for (const r of out.values()) if (r.effective && r.officialKey) perKey.set(r.officialKey, [...(perKey.get(r.officialKey) ?? []), r.assessmentId]);
@@ -255,6 +278,11 @@ export interface EvaluationView {
   /** Non-numeric value or status shown instead of a grade (X / non_numeric). */
   rawValue: string | null;
   excluded: ExcludedReason | null;
+  /**
+   * Auriga row that stands for this evaluation but does NOT count (proposal waiting for
+   * the student, or MECA contradiction). Shown on this row instead of a second row.
+   */
+  pending: { assessmentId: string; kind: "proposed" | "contradiction"; grade: number | null; rawValue: string | null } | null;
 }
 
 /** Why the strict calculations (required grade, guarantee) are not available for an ECUE. */
@@ -273,13 +301,15 @@ export interface EcueComputation {
   average: { value: number | null; final: boolean; reason: "unknown_weights" | "information_only" | null };
   /** Assessments of this ECUE shown but not counted (proposed, contradictory, rejected…). */
   notCounted: string[];
+  /** Part of `notCounted` that stands for no official evaluation (rejected, unknown, collision): own row. */
+  unplaced: string[];
   /** Real-only bounds of the ECUE average (B2), when not blocked. */
   bounds: { min: number; max: number } | null;
   /** Guarantee on real grades only (Q1). Never for a blocked ECUE. */
   status: "secured" | "unreachable" | null;
   /** Average including the student's simulations: only when every evaluation is R or S. */
   withSimulations: number | null;
-  /** Unknown evaluations left (state U, weight > 0). */
+  /** Evaluations still to come: state U and no Auriga row standing for them. */
   remaining: number;
 }
 
@@ -295,17 +325,33 @@ const NON_GRADED_RESULT: Partial<Record<AssessmentStatus, string>> = { absent: "
 export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputation {
   const byKey = new Map<string, RealAssessment>();
   const notCounted: string[] = [];
+  const waiting: { a: RealAssessment; l: ResolvedLink }[] = [];
   for (const a of input.assessments) {
     const l = input.links.get(a.id);
     if (!l || l.subjectId !== ecue.subjectId) continue;
     if (l.effective && l.officialKey) byKey.set(l.officialKey, a);
-    else if (l.kind !== "out_of_scope") notCounted.push(a.id);
+    else if (l.kind !== "out_of_scope") {
+      notCounted.push(a.id);
+      waiting.push({ a, l });
+    }
+  }
+  // One row per official evaluation: a waiting proposal or a contradictory row is shown on
+  // the evaluation it stands for, unless that evaluation already holds a result or another row.
+  const pendingByKey = new Map<string, EvaluationView["pending"]>();
+  const unplaced: string[] = [];
+  for (const { a, l } of waiting) {
+    const kind = l.kind === "proposed" && l.decision === null ? "proposed" : l.kind === "contradiction" ? "contradiction" : null;
+    const key = kind ? l.placement : null;
+    if (kind && key && !byKey.has(key) && !pendingByKey.has(key) && ecue.evaluations.some((e) => e.key === key)) {
+      const raw = a.rawValue ?? (a.status !== "graded" ? NON_GRADED_RESULT[a.status] ?? null : null);
+      pendingByKey.set(key, { assessmentId: a.id, kind, grade: a.status === "graded" ? a.grade : null, rawValue: raw });
+    } else unplaced.push(a.id);
   }
 
   let nonNumeric = false;
   const evaluations: EvaluationView[] = ecue.evaluations.map((ev) => {
     const a = byKey.get(ev.key) ?? null;
-    const base = { evaluation: ev, grade: null, simulated: null, assessmentId: a?.id ?? null, rawValue: null, excluded: null };
+    const base = { evaluation: ev, grade: null, simulated: null, assessmentId: a?.id ?? null, rawValue: null, excluded: null, pending: pendingByKey.get(ev.key) ?? null };
     const raw = a ? (a.rawValue ?? (a.status !== "graded" ? NON_GRADED_RESULT[a.status] ?? null : null)) : null;
     if (raw !== null) {
       nonNumeric = nonNumeric || (ev.weightPct ?? 1) > 0;
@@ -378,10 +424,12 @@ export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputat
     evaluations,
     average,
     notCounted,
+    unplaced,
     bounds,
     status,
     withSimulations,
-    remaining: evaluations.filter((v) => v.state === "U").length,
+    // "To come": still without any Auriga row (a waiting proposal already has its grade).
+    remaining: evaluations.filter((v) => v.state === "U" && v.pending === null).length,
   };
 }
 
@@ -481,4 +529,15 @@ export function replacedSimulationKeys(links: ReadonlyMap<string, ResolvedLink>,
     if (hasResult) out.add(l.officialKey);
   }
   return out;
+}
+
+/**
+ * Colour of an ECUE grade on the dashboard (2026-12-13), from real grades only:
+ * "secured" (green) when 10/20 is already guaranteed, "unreachable" (red) when even 20/20
+ * everywhere left cannot reach it, "neutral" otherwise — and always "neutral" when the
+ * ECUE cannot be computed reliably (MECA, IAG, CDSF, VA/NV, no sheet). Never uses simulations.
+ */
+export function ecueTone(c: EcueComputation | null): "secured" | "unreachable" | "neutral" {
+  if (!c || c.blocked !== null || c.status === null) return "neutral";
+  return c.status;
 }

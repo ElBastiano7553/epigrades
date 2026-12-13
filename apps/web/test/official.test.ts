@@ -359,3 +359,32 @@ describe("non-numeric values and labels", () => {
     expect(officialEvalLabel(ev, "en", tEn)).toEqual({ main: "Contrôle de cours (30 min)", kind: "Exam", custom: false });
   });
 });
+
+// ------------------------------------------------------------------ no duplicate rows (2026-12-13)
+
+describe("one row per evaluation in the view (synthetic export)", () => {
+  it("each Auriga row appears once, OBM and MECA have only their sheet rows, grades untouched", async () => {
+    const db = fresh();
+    await importText(db, syntheticExport);
+    const before = await snapshot(db);
+    const view = semesterOfficialView({ assessments: await db.assessments.toArray(), decisions: [], simulations: {}, raw: {} }, "S01")!;
+    const seen: string[] = [];
+    for (const e of view.ues.flatMap((u) => u.ecues)) {
+      if (!e.comp) continue;
+      for (const v of e.comp.evaluations) {
+        if (v.assessmentId) seen.push(v.assessmentId);
+        if (v.pending) seen.push(v.pending.assessmentId);
+      }
+      seen.push(...e.comp.unplaced);
+    }
+    expect(new Set(seen).size).toBe(seen.length); // never twice
+    const ecueOf = (id: string) => view.ues.flatMap((u) => u.ecues).find((e) => e.subject.id === id)!.comp!;
+    const obm = ecueOf("S01.CN.OBM");
+    expect(obm.evaluations.length + obm.unplaced.length).toBe(3);
+    expect(obm.evaluations.map((v) => v.pending?.assessmentId ?? v.assessmentId)).toEqual([`${P}CN_PC_OBM_EXA_1`, `${P}CN_PC_OBM_EXA_2`, `${P}CN_PC_OBM_EXA_3`]); // EXA_3: automatic, no grade yet
+    const meca = ecueOf("S01.CN.MECA");
+    expect(meca.evaluations.length + meca.unplaced.length).toBe(3);
+    expect(meca.evaluations[2]!.pending).toMatchObject({ assessmentId: `${P}CN_PC_MECA_EXA_2`, kind: "contradiction" });
+    expect(await snapshot(db)).toEqual(before); // display only: nothing written
+  });
+});

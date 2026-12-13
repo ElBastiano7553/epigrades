@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { buttonCls, Card, GradeBar, gradeTone, GroupLabel, Notice, PageHeader, PageSkeleton, Segmented } from "@/components/ui";
 import { semesters, subjectLabel } from "@/features/curriculum";
+import { ecueTone } from "@epigrades/engine";
 import { semesterOfficialView, type EcueView, type UEView } from "@/features/official";
 import { summariseBySubject } from "@/features/subjects";
 import { useOfficialData } from "@/features/useOfficialData";
@@ -139,10 +140,13 @@ function UECard({ u }: { u: UEView }) {
   );
 }
 
+const TONE = { secured: "text-good", unreachable: "text-bad", neutral: "text-ink" } as const;
+
 function EcueLine({ e }: { e: EcueView }) {
   const { t, locale } = useI18n();
   const c = e.comp;
   const remaining = c ? c.remaining : 0;
+  const tone = ecueTone(c);
   return (
     <li data-ecue={e.subject.id} className="relative flex items-baseline gap-3 py-2.5 pl-4 pr-4 [&+li]:before:absolute [&+li]:before:inset-x-0 [&+li]:before:left-4 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-line">
       <p className="min-w-0 flex-1 text-[15px] leading-snug">
@@ -151,18 +155,9 @@ function EcueLine({ e }: { e: EcueView }) {
           {" "}<span className="whitespace-nowrap">· {t("dash.coef", { n: e.subject.coefficient.value ?? "?" })}</span>
           {remaining > 0 && <>{" "}<span className="whitespace-nowrap">· {t("dash.remaining", { n: remaining })}</span></>}
         </span>
-        {c?.status === "secured" && (
-          <span data-ecue-status="secured" title={t("ecue.securedNote")} className="mt-0.5 block text-xs font-medium text-good">
-            ✓ {t("ecue.secured")}<span className="sr-only"> — {t("ecue.securedNote")}</span>
-          </span>
-        )}
-        {c?.status === "unreachable" && (
-          <span data-ecue-status="unreachable" title={t("ecue.unreachableNote")} className="mt-0.5 block text-xs text-bad">
-            {t("ecue.unreachable")}<span className="sr-only"> {t("ecue.unreachableNote")}</span>
-          </span>
-        )}
       </p>
-      <p className={`num shrink-0 text-[15px] font-semibold ${gradeTone(e.value)}`}>
+      {/* Colour only (owner, 2026-12-13): green = 10/20 secured, red = unreachable, white otherwise. Decided by the engine. */}
+      <p data-ecue-tone={tone} className={`num shrink-0 text-[15px] font-semibold ${TONE[tone]}`}>
         {e.value === null ? <span className="font-normal text-muted">{t("common.none")}</span> : formatGrade(e.value, locale)}
       </p>
     </li>

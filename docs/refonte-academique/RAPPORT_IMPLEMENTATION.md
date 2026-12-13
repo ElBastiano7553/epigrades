@@ -270,3 +270,83 @@ Aucune modification n'a été faite :
 - à un service externe.
 
 Aucune donnée personnelle n'a été envoyée à l'extérieur. Les serveurs utilisés pour la vérification étaient locaux (`127.0.0.1`).
+
+## 15. Correctif du 13/12/2026 : doublons d'évaluations et couleurs du tableau de bord
+
+### Cause exacte des doublons
+
+Les lignes de « Mes notes » étaient construites en deux temps.
+1. Une ligne par évaluation de la fiche, toujours affichée.
+2. Une ligne en plus pour chaque note Auriga **non comptée** (`notCounted`) : propositions OBM et NUM non confirmées, contradiction MECA.
+
+Une note Auriga qui représentait une évaluation de la fiche sans être encore comptée apparaissait donc deux fois :
+- une fois sous l'intitulé officiel, vide ;
+- une fois sous l'intitulé générique « Examen n », avec la note.
+
+Les calculs n'étaient pas faussés, puisque ces notes n'étaient comptées nulle part. Le défaut était un doublon d'affichage.
+
+### Corrections
+
+- **Moteur** (`packages/engine/src/official.ts`) :
+  - le rattachement donne pour chaque ligne Auriga la place qu'elle représente (`placement`) ;
+  - `computeEcue` pose la note en attente **sur l'évaluation officielle** (`pending`) au lieu d'en faire une ligne à part ;
+  - seules les notes sans place (rejetées, inconnues, ou dont la place est déjà prise) gardent leur propre ligne « À vérifier » (`unplaced`) ;
+  - « n à venir » ne compte plus les évaluations qui ont déjà une note en attente ;
+  - aucune règle de calcul n'a changé.
+- **OBM** :
+  - pour une proposition, l'étudiant peut désigner l'évaluation **jumelle stricte** (même code EXA, même pondération 20 %) : bouton « Non, c'est « Contrôle de cours (30 min) » » ;
+  - aucune autre évaluation n'est proposée ;
+  - la note ne compte qu'après ce choix explicite.
+- **MECA** :
+  - `CN_PC_MECA_EXA_2` est affiché sur le **second examen** de la fiche (rang 2 parmi les deux EXA), avec l'étiquette « Pondération contradictoire » ;
+  - dans les détails : « Auriga indique 40 % et la fiche officielle 45 % » ;
+  - la note n'est comptée nulle part, et l'ECUE reste sans garantie ni note nécessaire (D3).
+- **Tableau de bord** :
+  - les textes « 10/20 déjà assuré », « n'est plus atteignable » et leurs explications sont retirés des cartes ;
+  - la note de l'ECUE est verte si le 10/20 est assuré, rouge s'il est inatteignable, blanche sinon ;
+  - la couleur vient de `ecueTone()` du moteur : notes réelles seulement, toujours neutre si l'ECUE n'est pas calculable de façon fiable (MECA, IAG, CDSF, VA/NV, S2) ;
+  - l'ancienne règle visuelle « rouge si moins de 10 » n'est plus appliquée aux ECUE.
+  - Non modifié : « Mes notes » et la fenêtre de détails affichent toujours les phrases Q1.
+
+Fichiers modifiés :
+- `packages/engine/src/official.ts`
+- `packages/engine/test/official.test.ts`
+- `apps/web/src/components/OfficialGrades.tsx`
+- `apps/web/src/app/page.tsx`
+- `apps/web/src/i18n/messages.ts`
+- `apps/web/test/official.test.ts`
+
+Aucune donnée stockée n'est modifiée : le correctif ne touche que la façon dont les données sont rapprochées à l'affichage.
+
+### Tests
+
+| Commande | Résultat |
+|---|---|
+| tests moteur | **207 réussis** (7 nouveaux) |
+| tests web | **65 réussis** (1 nouveau) |
+| typecheck moteur et web | réussi |
+| lint web | 0 erreur, 0 avertissement |
+| build statique | réussi |
+
+Test adapté :
+- « a decision is never moved » acceptait auparavant seulement l'évaluation proposée ;
+- il vérifie maintenant qu'une confirmation sur le jumeau strict d'OBM est acceptée et qu'une confirmation sur l'épreuve écrite à 60 % est refusée.
+
+Contrôle dans le navigateur, sur une base synthétique séparée (port 4174) :
+- OBM et MECA ont chacun 3 lignes, plus aucune ligne en double ;
+- le choix « Non, c'est … » rattache EXA_1 au contrôle de cours puis EXA_2 au QCM : moyenne (20×10 + 20×7 + 60×9)/100 = 8,8 ;
+- couleurs vertes (TAA, MDT, GDG, PET, NUM), rouges (CAML, OBM) et blanches (dont MECA, IAG, CDSF) ;
+- une simulation à 20 sur DP ne change pas sa couleur ;
+- aucun débordement à 375 px ;
+- couleurs identiques en anglais.
+
+### Correspondances restant à vérifier
+
+- **OBM** : tu indiques « Examen 1 = Contrôle de cours » et « Examen 2 = Épreuve écrite ». Les documents ne permettent pas de valider la seconde :
+  - dans ton export, `OBM_EXA_2` a un coefficient de **20** ;
+  - l'épreuve écrite vaut **60 %** sur la fiche ;
+  - `OBM_EXA_3` (coefficient 60) y est déjà rattaché automatiquement.
+  
+  Je n'ai donc appliqué aucune correspondance OBM à tes données. Si Examen 1 est le contrôle de cours, Examen 2 (20 %) serait le QCM : tu peux le confirmer toi-même avec le bouton « Non, c'est … ».
+- **MECA** : le placement de `EXA_2` sur le second examen se fait par le rang du code. Les deux examens de la fiche sont identiques (Examen, 45 %), donc ce choix ne change aucun calcul. La pondération 40 % / 45 % reste à confirmer par le référent pédagogique.
+- **NUM `EXA_1`** (10 %, code EXA alors que la fiche indique DMA) : toujours « À confirmer », inchangé.
