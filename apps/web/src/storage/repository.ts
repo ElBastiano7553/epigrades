@@ -1,4 +1,4 @@
-import { evaluationFingerprint, findOfficialEvaluation, getReferential, linkAuriga, type AssessmentStatus, type ImportPlan } from "@epigrades/engine";
+import { evaluationFingerprint, findOfficialEvaluation, getReferential, linkAurigaRows, type AssessmentStatus, type ImportPlan } from "@epigrades/engine";
 import type { EpiGradesDB } from "./db";
 import { RAW_VALUES_KEY, readRawValues, reconcileInTransaction, reconcileTables } from "./official";
 import {
@@ -284,10 +284,11 @@ export async function applyImport(
     await db.meta.put({ key: RAW_VALUES_KEY, value: raw });
     // Explicit confirmations of proposed links (never automatic).
     if (ref) {
+      const rowLinks = linkAurigaRows(plan.rows, ref); // deduced rows are never "proposed"
       for (const id of confirmLinks) {
         const row = plan.rows.find((r) => r.id === id);
         if (!row) continue;
-        const l = linkAuriga(row.id, row.coefficient, ref);
+        const l = rowLinks.get(row.id)!;
         const found = l.kind === "proposed" && l.officialKey ? findOfficialEvaluation(ref, l.officialKey) : null;
         if (!found) continue;
         await db.linkDecisions.put({

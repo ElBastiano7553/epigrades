@@ -299,6 +299,11 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
         ) : (
           <p className="text-muted">{t("dlg.noResult")}</p>
         )}
+        {link?.weightConflict && (
+          <p data-testid="declared-weight" className="mt-2 text-[13px] text-ink-2">
+            {t("dlg.declaredWeight", { auriga: formatGrade(link.weightConflict.aurigaPct, locale), sheet: formatGrade(ev.weightPct, locale) })}
+          </p>
+        )}
         {v.pending?.kind === "contradiction" && pa && (
           <p data-testid="contradiction" className="mt-2 text-[13px] text-ink-2">
             {t("dlg.contradiction", { auriga: formatGrade(pa.coefficient, locale), sheet: formatGrade(ev.weightPct, locale) })}

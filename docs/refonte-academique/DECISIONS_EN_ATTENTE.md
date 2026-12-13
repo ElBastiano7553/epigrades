@@ -41,3 +41,11 @@ Phase A, 2026-12-13. Chaque décision a une recommandation. Tant qu'elle n'est p
 | D12 | **Objectif de moyenne** : la fonction d'objectif personnalisé existe dans le stockage (`goals`) mais n'est exposée nulle part | Un seul objectif, 10/20, plus la note seuil si D8 = I1. Pas de nouvel écran de réglage |
 | D13 | **Plusieurs évaluations restantes** : hypothèse sur les autres pour calculer la note nécessaire sur l'évaluation choisie | Dans la fenêtre de détails : note nécessaire « si tu as la même note aux N autres évaluations restantes », plus la fourchette « entre X (20 ailleurs) et Y (0 ailleurs) ». Si toutes les autres sont notées ou simulées : valeur unique, sans hypothèse. À détailler en phase B |
 | D14 | **ECUE renormalisée** : la moyenne actuelle d'une ECUE incomplète est calculée sur les seules évaluations notées | La garder comme « moyenne provisoire » (libellé explicite), mais ne plus jamais en déduire « 10/20 déjà assuré » ; ce dernier n'utilise que M_min avec les pondérations officielles complètes |
+
+## Note seuil — déclaration de Romain (13/12/2026)
+
+> Si la note se situe en dessous de la note seuil, la matière n'est pas validée et il faut forcément passer en rattrapage.
+
+Source : déclaration du propriétaire (pas de document écrit). Elle remplace le « effet non documenté » de D8.
+
+**Non implémenté pour l'instant** : en attente d'une précision. La note comparée au seuil est-elle la moyenne finale de l'ECUE, ou chaque évaluation prise une par une ?

@@ -6,7 +6,7 @@ import {
   detectSemester,
   findOfficialEvaluation,
   getReferential,
-  linkAuriga,
+  linkAurigaRows,
   MAX_CSV_BYTES,
   parseAurigaCsv,
   planImport,
@@ -44,6 +44,8 @@ const TRACK: Track = "PC";
 const LINK_TONE: Record<LinkKind, "good" | "neutral" | "warn" | "bad"> = {
   confirmed: "good",
   twin_order: "good",
+  declared: "good",
+  deduced: "good",
   proposed: "warn",
   contradiction: "warn",
   out_of_scope: "neutral",
@@ -129,8 +131,10 @@ export default function ImportPage() {
   }
 
   const missing = plan ? plan.diff.changes.filter((c) => c.kind === "missing_from_new" && existing.find((a) => a.id === c.id)?.semester === plan.semester) : [];
-  const linkOf = (id: string, coefficient: number | null) => (referential ? linkAuriga(id, coefficient, referential) : null);
-  const toReview = plan ? plan.rows.filter((r) => r.match === "unknown" && !choices[r.id]?.subjectId && linkOf(r.id, r.coefficient)?.kind !== "out_of_scope").length : 0;
+  // Whole export at once: the deduction rule looks at the other rows of each ECUE.
+  const rowLinks = plan && referential ? linkAurigaRows(plan.rows, referential) : null;
+  const linkOf = (id: string) => rowLinks?.get(id) ?? null;
+  const toReview = plan ? plan.rows.filter((r) => r.match === "unknown" && !choices[r.id]?.subjectId && linkOf(r.id)?.kind !== "out_of_scope").length : 0;
   const shown: ChangeKind[] = ["new_assessment", "grade_published", "grade_changed", "coefficient_changed", "conflict_manual", "unchanged"];
 
   return (
@@ -215,7 +219,7 @@ export default function ImportPage() {
                   const c = choices[r.id] ?? { subjectId: r.suggestedSubjectId, take: true };
                   const set = (patch: Partial<RowChoice>) => setChoices((all) => ({ ...all, [r.id]: { ...c, ...patch } }));
                   const isValueChange = change && ["grade_published", "grade_changed", "coefficient_changed"].includes(change.kind);
-                  const link = linkOf(r.id, r.coefficient);
+                  const link = linkOf(r.id);
                   const proposed = link?.kind === "proposed" && link.officialKey && referential ? findOfficialEvaluation(referential, link.officialKey)?.evaluation : undefined;
                   return (
                     <li key={r.id} className="grid gap-2 px-4 py-3.5 md:grid-cols-[1fr_auto_minmax(0,18rem)] md:items-center md:gap-4">

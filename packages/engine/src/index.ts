@@ -16,4 +16,5 @@ export * from "./validation";
 export * from "./labels";
 export * from "./official";
 export { REFERENTIAL_S01_PC } from "./curricula/2627-S01-PC-evaluations";
-export { getReferential, REFERENTIALS } from "./curricula/referentials";
+export { DECLARED_LINKS_VERSION, getReferential, REFERENTIAL_S01_PC_SERVED, REFERENTIALS } from "./curricula/referentials";
+export { DECLARED_LINKS_S01_PC } from "./curricula/2627-S01-PC-declared-links";

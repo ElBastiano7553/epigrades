@@ -38,7 +38,8 @@ describe("referential S1 PC", () => {
   it("has the 22 ECUE of S1 PC and stays identical to the documented JSON", () => {
     expect(REF.ecues).toHaveLength(22);
     expect(REF.version).toBe("2026-12-13.2");
-    expect(getReferential("S01")).toBe(REF);
+    // Adapted 2026-12-13: the served referential = the sheets + the owner's declared matches.
+    expect(getReferential("S01")).toMatchObject({ ecues: REF.ecues, version: `${REF.version}+owner.2` });
     expect(getReferential("S02")).toBeNull(); // D1: no S2 referential
     const json = JSON.parse(readFileSync(fileURLToPath(new URL("../../../docs/refonte-academique/referentiel-S01-PC.json", import.meta.url)), "utf8"));
     expect(json.version).toBe(REF.version);
@@ -446,5 +447,65 @@ describe("retakes listed only when a real row exists (2026-12-13)", () => {
     const c = compute(pet, [m], {}, [d]);
     expect(keys(c)).toContain("S01.PR.PET#4");
     expect(c.average.value).toBeNull(); // the retake never counts
+  });
+});
+
+describe("owner's rule: follow the sheet, then deduce; students confirm nothing (2026-12-13)", () => {
+  const SERVED = getReferential("S01")!;
+  const P2 = "2627_I_INF_FISE_S01_";
+  // Codes and coefficients of the owner's export of 2026-12-13 (not personal). Grades INVENTED,
+  // deliberately different from the real ones (public repository: no real grade, ever).
+  const rows: [string, number, number | null][] = [
+    ["AG_ACF_EXO_1", 30, 11], ["CN_OAC_EXA_2", 45, 13], ["CN_PA_ASF_EXA_3", 13, null], ["CN_PA_GEO_EXA_2", 20, null],
+    ["CN_PA_SEM_EXA_1", 40, null], ["CN_PA_SEM_EXA_2", 60, null], ["CN_PC_DP_DMA", 20, 14], ["CN_PC_DP_EXA_1", 20, 9],
+    ["CN_PC_DP_EXA_2", 60, 12], ["CN_PC_MECA_EXA_2", 40, 9], ["CN_PC_OBM_EXA_1", 20, 14], ["CN_PC_OBM_EXA_2", 20, 8],
+    ["CN_PC_OBM_EXA_3", 60, 11], ["CN_TAA_DMA", 30, 16], ["CN_TAA_EXF", 70, 7], ["PI_ADP_EXA", 10, 13],
+    ["PI_GDG_EXF", 100, 12], ["PI_MDT_EXF", 100, 15.5], ["PR_CAML_EXA", 30, 8], ["PR_CAML_EXF", 70, 11],
+    ["PR_NUM_EXA_1", 10, null], ["PR_NUM_EXA_2", 90, 13], ["PR_PET_EXF_1", 60, 9.5], ["PR_PET_EXO", 20, 14.5], ["PR_PET_FAF", 20, 10],
+  ];
+  const as = rows.map(([c, w, g]): RealAssessment => g === null ? pending(c, w) : graded(c, g, w));
+
+  it("every PC row of the export is attached automatically; nothing waits for a confirmation", () => {
+    const links = resolveLinks(as, [], SERVED);
+    const kinds = rows.map(([c]) => links.get(P2 + c)!.kind);
+    expect(kinds.filter((k) => k === "proposed" || k === "contradiction" || k === "unknown")).toEqual([]);
+    expect(kinds.filter((k) => k === "out_of_scope")).toHaveLength(4); // PA rows (D11)
+    expect(kinds.filter((k) => k === "deduced")).toHaveLength(4); // OBM ×2, NUM, MECA
+    for (const [c] of rows) if (links.get(P2 + c)!.kind !== "out_of_scope") expect(links.get(P2 + c)!.effective).toBe(true);
+    expect(links.get(`${P2}CN_PC_OBM_EXA_1`)!.officialKey).toBe("S01.CN.OBM#1"); // sheet order
+    expect(links.get(`${P2}CN_PC_OBM_EXA_2`)!.officialKey).toBe("S01.CN.OBM#2");
+    expect(links.get(`${P2}CN_PC_OBM_EXA_3`)!.officialKey).toBe("S01.CN.OBM#3"); // exact (60)
+    expect(links.get(`${P2}CN_PC_MECA_EXA_2`)!.weightConflict).toEqual({ aurigaPct: 40 });
+    expect(links.get(`${P2}PR_NUM_EXA_1`)!.weightConflict).toBeNull();
+    expect(links.get(`${P2}PR_NUM_EXA_1`)!.officialKey).toBe("S01.PR.NUM#1");
+    expect(links.get(`${P2}CN_PC_MECA_EXA_2`)!.officialKey).toBe("S01.CN.MECA#3");
+  });
+
+  it("OBM counts all three grades; MECA counts with the sheet weight and stays without guarantee", () => {
+    const links = resolveLinks(as, [], SERVED);
+    const obm = computeEcue(ecue("S01.CN.OBM"), { assessments: as, links, simulations: {} });
+    // (20×14 + 20×8 + 60×11) / 100 = (280 + 160 + 660) / 100 = 11
+    expect(obm.average).toMatchObject({ value: 11, final: true });
+    expect(obm.notCounted).toEqual([]);
+    const meca = computeEcue(ecue("S01.CN.MECA"), { assessments: as, links, simulations: {} });
+    expect(meca.evaluations[2]).toMatchObject({ state: "R", grade: 9, pending: null });
+    expect(meca.average.value).toBe(9); // 45 × 9 / 45: sheet weight (D3)
+    expect(meca.blocked).toBe("contradictory"); // no required grade, no colour
+    expect(ecueTone(meca)).toBe("neutral");
+  });
+
+  it("deduction: only leftover rows, never a taken or retake evaluation, never twice", () => {
+    // OBM with only EXA_2 (20) and EXA_3 (60): EXA_2 takes the first free 20 % evaluation.
+    const one = resolveLinks([graded("CN_PC_OBM_EXA_2", 12, 20), graded("CN_PC_OBM_EXA_3", 9, 60)], [], SERVED);
+    expect(one.get(`${P2}CN_PC_OBM_EXA_2`)).toMatchObject({ kind: "deduced", officialKey: "S01.CN.OBM#1", effective: true });
+    // A fourth OBM EXA row at 20 % finds no free evaluation: stays not counted.
+    const four = resolveLinks(["EXA_1", "EXA_2", "EXA_4"].map((c) => graded(`CN_PC_OBM_${c}`, 10, 20)), [], SERVED);
+    expect(four.get(`${P2}CN_PC_OBM_EXA_4`)!.effective).toBe(false);
+    // An unknown type with a weight no free evaluation has stays unknown.
+    expect(resolveLinks([graded("PR_NUM_XYZ", 10, 37)], [], SERVED).get(`${P2}PR_NUM_XYZ`)!.effective).toBe(false);
+    // Retakes (0 %) are never deduced: a 0-coefficient unknown row in CB stays unknown.
+    expect(resolveLinks([graded("PR_CB_FAF", 10, 0)], [], SERVED).get(`${P2}PR_CB_FAF`)!.effective).toBe(false);
+    // Exact matches are untouched.
+    expect(resolveLinks([graded("PR_PET_EXO", 10, 20)], [], SERVED).get(`${P2}PR_PET_EXO`)!.kind).toBe("confirmed");
   });
 });

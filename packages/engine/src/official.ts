@@ -64,6 +64,22 @@ export interface Referential {
   semester: string;
   track: "PC";
   ecues: OfficialEcue[];
+  /** Matches declared by the project owner for rows the sheets leave ambiguous. */
+  declaredLinks?: readonly DeclaredLink[];
+  /** Owner's deduction rule for leftover Auriga rows (linkAurigaRows). Off: proposals to confirm. */
+  deduceLeftovers?: boolean;
+}
+
+/** An Auriga row matched by the project owner (students confirm nothing, 2026-12-13). */
+export interface DeclaredLink {
+  /** Full Auriga code. */
+  aurigaCode: string;
+  officialKey: string;
+  declaredBy: "owner";
+  at: string;
+  /** Auriga weight differing from the sheet: the sheet weight is used (D3), the gap stays visible. */
+  weightConflict?: { aurigaPct: number };
+  note: string;
 }
 
 export const TARGET = 10;
@@ -89,7 +105,14 @@ export type LinkKind =
   | "confirmed"
   /** Several strictly identical evaluations: rank taken from the Auriga suffix (OAC, D5): automatic. */
   | "twin_order"
-  /** Plausible but ambiguous (OBM, NUM): needs the student's confirmation. */
+  /** Matched by the project owner: automatic, counts. */
+  | "declared"
+  /**
+   * Deduced from the sheet (owner's rule, 2026-12-13): an Auriga row without an exact match
+   * takes a free evaluation of its ECUE, by weight then by code, in sheet order. Counts.
+   */
+  | "deduced"
+  /** Plausible but ambiguous: needs a confirmation (no S1 PC row since the owner's matches). */
   | "proposed"
   /** Short code found with another weight (MECA): never attached. */
   | "contradiction"
@@ -117,6 +140,8 @@ export interface AurigaLink {
    * Display only: one row per evaluation, never a calculation.
    */
   placement: string | null;
+  /** Auriga weight differing from the sheet (deduced by code): the sheet weight is used (D3). */
+  weightConflict?: { aurigaPct: number } | null;
 }
 
 const sameWeight = (a: number | null, b: number | null) => a !== null && b !== null && Math.abs(a - b) < EPS;
@@ -127,6 +152,12 @@ export function linkAuriga(code: string, coefficient: number | null, ref: Refere
   if (parsed.track === "PA") return { kind: "out_of_scope", subjectId: null, officialKey: null, candidates: [], placement: null };
   const ecue = ref.ecues.find((e) => e.officialCode !== null && code.startsWith(`${e.officialCode}_`));
   if (!ecue) return { kind: "unknown", subjectId: null, officialKey: null, candidates: [], placement: null };
+  const declared = ref.declaredLinks?.find((d) => d.aurigaCode === code);
+  const target = declared ? ecue.evaluations.find((e) => e.key === declared.officialKey) : undefined;
+  // Applies only to the row as it was examined: same coefficient as the sheet, or the declared Auriga one.
+  if (declared && target && (sameWeight(coefficient, target.weightPct) || sameWeight(coefficient, declared.weightConflict?.aurigaPct ?? null))) {
+    return { kind: "declared", subjectId: ecue.subjectId, officialKey: declared.officialKey, candidates: [], placement: declared.officialKey };
+  }
   const none = (kind: LinkKind, placement: string | null = null): AurigaLink => ({ kind, subjectId: ecue.subjectId, officialKey: null, candidates: [], placement });
   if (ecue.reliability === "information_only") return none("information_only");
   if (ecue.reliability === "incomplete") return none("unknown");
@@ -157,6 +188,58 @@ export function linkAuriga(code: string, coefficient: number | null, ref: Refere
     return none("contradiction", at?.key ?? null);
   }
   return none("unknown");
+}
+
+/**
+ * Links a whole export at once: exact matches first (linkAuriga), then the owner's deduction
+ * rule (2026-12-13) for the rows left over in each ECUE. "Always follow the sheet, then deduce":
+ *  1. a leftover row takes a free evaluation with the same weight, same code first, in sheet order
+ *     (NUM: an "EXA" at 10 % is the 10 % homework; OBM: EXA_1, EXA_2 -> the two 20 % evaluations);
+ *  2. otherwise the evaluation with the same code at the Auriga rank, if free (or the only free
+ *     one with that code when the row has no rank), counted with the SHEET weight (MECA, D3),
+ *     the Auriga weight kept for display;
+ *  3. otherwise the row stays unknown. Retakes (0 %) are only ever matched exactly.
+ * Rows are taken in Auriga order (suffix number, then code). Students confirm nothing.
+ */
+export function linkAurigaRows(rows: readonly { id: string; coefficient: number | null }[], ref: Referential): Map<string, AurigaLink> {
+  const out = new Map<string, AurigaLink>();
+  for (const r of rows) out.set(r.id, linkAuriga(r.id, r.coefficient, ref));
+  if (!ref.deduceLeftovers) return out;
+  const EXACT: LinkKind[] = ["confirmed", "twin_order", "declared"];
+  const LEFT: LinkKind[] = ["proposed", "contradiction", "unknown"];
+  for (const ecue of ref.ecues) {
+    if (ecue.reliability !== "documented" && ecue.reliability !== "contradictory") continue;
+    const mine = rows.filter((r) => out.get(r.id)!.subjectId === ecue.subjectId);
+    const taken = new Set(mine.map((r) => out.get(r.id)!).filter((l) => EXACT.includes(l.kind)).map((l) => l.officialKey));
+    const free = ecue.evaluations.filter((e) => !taken.has(e.key) && e.weightPct !== null && e.weightPct > 0 && !e.retake);
+    const left = mine
+      .filter((r) => LEFT.includes(out.get(r.id)!.kind))
+      .map((r) => {
+        const rest = r.id.slice(ecue.officialCode!.length + 1).split("_");
+        return { r, code: rest[0] ?? "", n: rest[1] !== undefined && /^\d+$/.test(rest[1]) ? Number(rest[1]) : null };
+      })
+      .sort((x, y) => (x.n ?? 0) - (y.n ?? 0) || x.r.id.localeCompare(y.r.id));
+    const use = (x: (typeof left)[number], e: OfficialEvaluation, conflict: boolean) => {
+      free.splice(free.indexOf(e), 1);
+      out.set(x.r.id, { kind: "deduced", subjectId: ecue.subjectId, officialKey: e.key, candidates: [], placement: e.key,
+        weightConflict: conflict && x.r.coefficient !== null ? { aurigaPct: x.r.coefficient } : null });
+    };
+    const rest: typeof left = [];
+    for (const x of left) {
+      const w = free.filter((e) => sameWeight(e.weightPct, x.r.coefficient));
+      const e = w.find((v) => v.code === x.code) ?? w[0];
+      if (e) use(x, e, false); else rest.push(x);
+    }
+    for (const x of rest) {
+      const same = ecue.evaluations.filter((e) => e.code === x.code);
+      const atRank = x.n !== null ? same[x.n - 1] : undefined;
+      const sameFree = free.filter((v) => v.code === x.code);
+      // At its Auriga rank among the evaluations of that code; without a rank, only if unambiguous.
+      const e = x.n !== null ? (atRank && free.includes(atRank) ? atRank : undefined) : sameFree.length === 1 ? sameFree[0] : undefined;
+      if (e) use(x, e, true);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ decisions & resolution
@@ -199,6 +282,8 @@ export interface ResolvedLink {
   candidates: string[];
   /** See AurigaLink.placement (the confirmed evaluation once confirmed). */
   placement: string | null;
+  /** Auriga weight differing from the sheet: the sheet weight is used (D3), the gap is shown. */
+  weightConflict?: { aurigaPct: number } | null;
 }
 
 const isManualId = (id: string) => id.startsWith("manual:");
@@ -225,6 +310,7 @@ export function resolveLinks(
 ): Map<string, ResolvedLink> {
   const byId = new Map(decisions.map((d) => [d.assessmentId, d]));
   const out = new Map<string, ResolvedLink>();
+  const auriga = linkAurigaRows(assessments.filter((a) => !isManualId(a.id)), ref);
   for (const a of assessments) {
     if (isManualId(a.id)) {
       const d = byId.get(a.id);
@@ -235,13 +321,13 @@ export function resolveLinks(
         : { assessmentId: a.id, kind: "manual", subjectId: a.subjectId, officialKey: null, effective: false, decision: null, candidates: [], placement: null });
       continue;
     }
-    const l = linkAuriga(a.id, a.coefficient, ref);
+    const l = auriga.get(a.id)!;
     // A confirmation may name the proposed evaluation or one of its strict twins (same code
     // and weight): the student knows which exam it was. Never any other evaluation.
     const d = l.kind === "proposed" ? validDecision(byId.get(a.id), l.candidates, ref) : null;
-    const effective = l.kind === "confirmed" || l.kind === "twin_order" || (l.kind === "proposed" && d?.decision === "confirmed");
+    const effective = l.kind === "confirmed" || l.kind === "twin_order" || l.kind === "declared" || l.kind === "deduced" || (l.kind === "proposed" && d?.decision === "confirmed");
     const key = d?.decision === "confirmed" ? d.officialKey : l.officialKey;
-    out.set(a.id, { assessmentId: a.id, kind: l.kind, subjectId: l.subjectId, officialKey: key, effective, decision: d?.decision ?? null, candidates: l.candidates, placement: d?.decision === "confirmed" ? d.officialKey : l.placement });
+    out.set(a.id, { assessmentId: a.id, kind: l.kind, subjectId: l.subjectId, officialKey: key, effective, decision: d?.decision ?? null, candidates: l.candidates, placement: d?.decision === "confirmed" ? d.officialKey : l.placement, weightConflict: l.weightConflict ?? null });
   }
   const perKey = new Map<string, string[]>();
   for (const r of out.values()) if (r.effective && r.officialKey) perKey.set(r.officialKey, [...(perKey.get(r.officialKey) ?? []), r.assessmentId]);

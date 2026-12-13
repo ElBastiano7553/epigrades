@@ -415,3 +415,76 @@ Navigateur, sur une base synthétique séparée (port 4174) :
 
 - Le seuil de « titre court » (40 caractères, pas de phrase) est une règle de présentation. Elle ne s'applique aujourd'hui qu'aux 4 textes ci-dessus et sera à revoir si une future fiche contient un titre plus long.
 - La règle de remplacement des rattrapages reste inconnue : à traiter quand un rattrapage aura lieu.
+
+## 17. Import sans confirmation par l'élève (13/12/2026)
+
+**Demande de Romain** : l'élève importe son CSV et toutes ses notes sont comptées tout de suite, sans rien confirmer. Les correspondances sont validées par le responsable du site, pas par l'élève.
+
+### Ce qui change
+
+Les correspondances ambiguës sont maintenant fixées une fois pour toutes dans le référentiel, comme « correspondances déclarées par le responsable ». Elles sont dans `packages/engine/src/curricula/2627-S01-PC-declared-links.ts`, chacune avec sa justification. À l'import, elles sont automatiques au même titre que « code et pondération identiques ».
+
+| Ligne Auriga | Coef. | Évaluation retenue | Justification |
+|---|---|---|---|
+| `CN_PC_OBM_EXA_1` | 20 | OBM#2 Contrôle de cours (30 min), 20 % | ta déclaration (Examen 1 = contrôle de cours) |
+| `CN_PC_OBM_EXA_2` | 20 | OBM#1 QCM (1h30), 20 % | seule évaluation à 20 % restante. L'épreuve écrite (60 %) est `OBM_EXA_3` (coef. 60). Les deux évaluations ont le même poids : l'inversion éventuelle ne change aucune moyenne. |
+| `CN_PC_OBM_EXA_3` | 60 | OBM#3 Épreuve écrite, 60 % | inchangé (code et pondération identiques) |
+| `PR_NUM_EXA_1` | 10 | NUM#1 Devoir maison (Tests Moodle), 10 % | seule évaluation à 10 % de la fiche. Auriga la code EXA. |
+| `CN_PC_MECA_EXA_2` | 40 | MECA#3 2ᵉ examen, **compté à 45 %** (fiche) | 2ᵉ examen par son rang. La fiche prime (D3). L'écart avec Auriga (40 %) est affiché dans les détails ; MECA reste sans note nécessaire ni garantie. |
+
+Une correspondance déclarée ne s'applique que si le coefficient est celui qui a été examiné. Si Auriga change le coefficient, la ligne repasse en contrôle normal.
+
+### Vérification sur ton export du 13/12/2026
+
+Analyse locale, sans copie du fichier ni fixture :
+- les 21 lignes du parcours PC sont rattachées automatiquement et comptées ;
+- les 4 lignes du parcours PA restent hors périmètre (D11) ;
+- aucune ligne n'est à confirmer, en contradiction ou inconnue ;
+- aucune ECUE n'a de note non comptée ni de ligne non placée.
+
+### Effets de bord maîtrisés
+
+- La version servie du référentiel devient `2026-12-13.2+owner.1`. Au premier chargement, les simulations remplacées par une vraie note sont supprimées (Q2). Les notes, l'historique et les décisions ne sont pas touchés.
+- Les anciennes décisions de rattachement restent en base mais ne servent plus pour les lignes Auriga. Une correspondance déclarée prime sur une décision.
+- La confirmation reste possible pour les **saisies manuelles** (rattachement à une évaluation), qui ne viennent pas d'Auriga.
+
+### Tests adaptés (à cause du changement de règle)
+
+- **Moteur.** `getReferential("S01")` renvoie maintenant le référentiel servi : les fiches plus les correspondances. Les fiches brutes restent identiques au JSON documenté, et un test le vérifie toujours.
+- **Web.**
+  - Le bloc « link decisions (OBM, NUM) » devient « owner's matches and decisions ».
+  - OBM, NUM et MECA sont comptés dès l'import, et cocher une case ne confirme plus rien.
+  - Moyenne OBM synthétique : (20×10 + 20×7) / 40 = 8,5.
+  - La confirmation et l'annulation (Q3) restent testées sur une saisie manuelle.
+  - Le test de mise à jour du référentiel attend maintenant 2 simulations supprimées : celle de OBM#1 est remplacée par la note réelle.
+
+Nouveaux tests moteur : toutes les lignes PC d'un export reprenant les codes et coefficients de ton fichier (notes inventées) sont comptées. On vérifie aussi la moyenne OBM, et MECA avec la pondération de la fiche. Une correspondance déclarée ne s'applique qu'au coefficient examiné.
+
+Résultats : moteur 212/212, web 67/67, typecheck OK, lint 0 erreur, build OK.
+
+## 18. Règle de déduction générale (13/12/2026)
+
+**Règle donnée par Romain** : « toujours suivre la fiche, puis faire par déduction ». Personne n'a besoin de confirmer.
+
+Elle est codée dans le moteur (`linkAurigaRows`). Le fichier de correspondances au cas par cas de la section 17 est maintenant vide. Il reste disponible pour corriger un cas que la règle placerait mal.
+
+Pour chaque ECUE, l'export est lu en entier :
+1. **Correspondance exacte** (code et pondération identiques à la fiche) : inchangé.
+2. **Lignes restantes**, dans l'ordre Auriga (numéro, puis code) :
+   - Une ligne prend une évaluation encore libre de **même pondération**. Si plusieurs sont libres, elle prend d'abord celle de même code, puis suit l'ordre de la fiche.
+   - Sinon, elle prend l'évaluation de **même code** au rang Auriga, si elle est libre. La ligne est alors comptée avec la pondération de la fiche (D3), et l'écart avec Auriga est affiché dans les détails.
+   - Sinon, la ligne n'est pas rattachée et reste visible « à vérifier ». Une ligne n'est jamais placée sur une évaluation déjà prise ni sur un rattrapage.
+
+Sur ton export : les 21 lignes PC sont comptées. Les cas OBM, NUM et MECA sont **déduits** :
+- OBM : EXA_1 → QCM et EXA_2 → Contrôle de cours, dans l'ordre de la fiche comme tu l'as demandé ; EXA_3 → Épreuve écrite.
+- NUM : EXA_1 → Devoir maison.
+- MECA : EXA_2 → 2ᵉ examen, avec un écart 40/45.
+
+La version servie passe à `2026-12-13.2+owner.2`. La règle est une option du référentiel servi (`deduceLeftovers`). Les fiches brutes gardent l'ancien comportement, avec des propositions à confirmer : c'est pourquoi les anciens tests du moteur sur les propositions restent valables, inchangés.
+
+Tests ajoutés :
+- une ligne déduite ne prend jamais une évaluation déjà prise ni un rattrapage ;
+- une 4ᵉ ligne OBM ne trouve pas de place et n'est pas comptée ;
+- un type inconnu à une pondération inconnue n'est pas compté.
+
+Résultats : moteur 212/212, web 67/67, typecheck OK, lint 0 problème, build OK.

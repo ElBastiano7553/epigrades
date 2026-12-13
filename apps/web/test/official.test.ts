@@ -5,7 +5,10 @@
  */
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseAurigaCsv, planImport, REFERENTIAL_S01_PC, S01_2627 } from "@epigrades/engine";
+import { getReferential, parseAurigaCsv, planImport, REFERENTIAL_S01_PC, S01_2627 } from "@epigrades/engine";
+
+/** Served referential: the sheets + the owner's declared matches (2026-12-13). */
+const SERVED_VERSION = getReferential("S01")!.version;
 import { EpiGradesDB } from "@/storage/db";
 import { applyImport, exportBackup, restoreBackup, saveManual } from "@/storage/repository";
 import {
@@ -97,7 +100,7 @@ describe("IndexedDB migration v2 → v3 (synthetic representative copy)", () => 
     expect(await syncReferentials(db)).toEqual({ ok: true, changed: false, deletedSimulations: 0 }); // idempotent
     for (const tb of tables.filter((x) => x !== "meta")) expect(await db.table(tb).toArray()).toEqual(before[tb]);
     expect((await db.meta.toArray()).filter((m) => !m.key.startsWith("referential:"))).toEqual(before.meta);
-    expect((await db.meta.get(referentialMetaKey("S01")))?.value).toBe(REFERENTIAL_S01_PC.version);
+    expect((await db.meta.get(referentialMetaKey("S01")))?.value).toBe(SERVED_VERSION);
     // The old PA track stays in meta, unused (D11); the PA row is out of scope.
     const data = { assessments: await db.assessments.toArray(), decisions: [], simulations: {}, raw: {} };
     const view = semesterOfficialView(data, "S01")!;
@@ -115,7 +118,7 @@ describe("simulations", () => {
     await saveSimulation(db, "S01.CN.DP#2", 14);
     await saveSimulation(db, "S01.CN.DP#2", 15.5); // modify
     await saveSimulation(db, "S01.PR.LM#2", 9);
-    expect(await db.simulations.get("S01.CN.DP#2")).toMatchObject({ grade: 15.5, referentialVersion: REFERENTIAL_S01_PC.version });
+    expect(await db.simulations.get("S01.CN.DP#2")).toMatchObject({ grade: 15.5, referentialVersion: SERVED_VERSION });
     expect(await snapshot(db)).toEqual(before);
     await deleteSimulation(db, "S01.CN.DP#2");
     expect(await db.simulations.count()).toBe(1);
@@ -180,54 +183,55 @@ describe("simulations", () => {
 
 // ------------------------------------------------------------------ decisions
 
-describe("link decisions (OBM, NUM: Q3, Q4)", () => {
-  it("a proposed grade keeps the simulation until confirmed; confirmation deletes it; cancelling never re-creates it", async () => {
+// Adapted 2026-12-13 (owner): students confirm nothing. OBM, NUM and MECA rows are matched by
+// the project owner in the referential and count on import; the confirmation mechanism stays
+// for manual grades only (Q3: cancelling never re-creates a simulation, never deletes a grade).
+describe("owner's rule (follow the sheet, then deduce) and decisions", () => {
+  it("OBM, NUM and MECA count on import with no confirmation; a replaced simulation goes in the same transaction", async () => {
     const db = fresh();
-    await saveSimulation(db, "S01.CN.OBM#1", 16);
-    const s = await importText(db, syntheticExport); // OBM_EXA_1 = 7, only proposed
-    expect(s.simulationsReplaced).toBe(0);
-    expect(await db.simulations.get("S01.CN.OBM#1")).toBeDefined();
-    const events = await db.gradeEvents.count();
-
-    await rejectLink(db, `${P}CN_PC_OBM_EXA_1`, "S01.CN.OBM#1");
-    expect(await db.simulations.get("S01.CN.OBM#1")).toBeDefined(); // rejected: kept
-
-    const deleted = await confirmLink(db, `${P}CN_PC_OBM_EXA_1`, "S01.CN.OBM#1");
-    expect(deleted).toEqual(["S01.CN.OBM#1"]);
+    await saveSimulation(db, "S01.CN.OBM#1", 16); // QCM, filled by OBM_EXA_1 (deduced)
+    const s = await importText(db, syntheticExport);
+    expect(s.simulationsReplaced).toBe(1);
     expect(await db.simulations.count()).toBe(0);
-
-    await cancelLinkDecision(db, `${P}CN_PC_OBM_EXA_1`);
-    expect(await db.simulations.count()).toBe(0); // never restored (Q3)
-    expect((await db.assessments.get(`${P}CN_PC_OBM_EXA_1`))?.grade).toBe(7); // no real grade deleted
-    expect(await db.gradeEvents.count()).toBe(events); // decisions never journal grades
-  });
-
-  it("proposals are confirmed only when ticked at import; re-import never overwrites a decision", async () => {
-    const db = fresh();
-    const s = await importText(db, syntheticExport, [`${P}CN_PC_OBM_EXA_2`, `${P}CN_PC_DP_EXA_1`, `${P}CN_PC_MECA_EXA_2`]);
-    expect(s.linksConfirmed).toBe(1); // only the real proposal (OBM_EXA_2); confirmed and contradictory rows are ignored
-    expect((await db.linkDecisions.toArray()).map((d) => [d.assessmentId, d.officialKey, d.decision])).toEqual([[`${P}CN_PC_OBM_EXA_2`, "S01.CN.OBM#2", "confirmed"]]);
-    await rejectLink(db, `${P}CN_PC_OBM_EXA_1`, "S01.CN.OBM#1");
-    const again = await importText(db, syntheticExport);
+    expect(await db.linkDecisions.count()).toBe(0); // nothing for the student to decide
+    // Ticking anything at import confirms nothing: there is no proposal left.
+    const again = await importText(db, syntheticExport, [`${P}CN_PC_OBM_EXA_1`, `${P}CN_PC_MECA_EXA_2`]);
     expect(again).toMatchObject({ created: 0, updated: 0, linksConfirmed: 0 });
     expect(await db.assessments.count()).toBe(22); // no duplicate
-    expect((await db.linkDecisions.get(`${P}CN_PC_OBM_EXA_1`))?.decision).toBe("rejected");
   });
 
-  it("the view counts a proposed grade only after confirmation; MECA's contradictory grade never", async () => {
+  it("the view counts every PC grade: OBM in full, MECA with the sheet weight and no guarantee", async () => {
     const db = fresh();
     await importText(db, syntheticExport);
-    const load = async () => semesterOfficialView({ assessments: await db.assessments.toArray(), decisions: await db.linkDecisions.toArray(), simulations: {}, raw: {} }, "S01")!;
-    const obm = (v: Awaited<ReturnType<typeof load>>) => v.ues.flatMap((u) => u.ecues).find((e) => e.subject.id === "S01.CN.OBM")!.comp!;
-    expect(obm(await load()).average.value).toBeNull(); // EXA_1 7 and EXA_2 10 proposed, EXA_3 pending
-    await confirmLink(db, `${P}CN_PC_OBM_EXA_1`, "S01.CN.OBM#1");
-    expect(obm(await load()).average.value).toBe(7);
-    const meca = (await load()).ues.flatMap((u) => u.ecues).find((e) => e.subject.id === "S01.CN.MECA")!.comp!;
-    expect(meca.average.value).toBeNull();
-    expect(meca.notCounted).toEqual([`${P}CN_PC_MECA_EXA_2`]);
+    const view = semesterOfficialView({ assessments: await db.assessments.toArray(), decisions: [], simulations: {}, raw: {} }, "S01")!;
+    const comp = (id: string) => view.ues.flatMap((u) => u.ecues).find((e) => e.subject.id === id)!.comp!;
+    const obm = comp("S01.CN.OBM");
+    // Deduced in sheet order: EXA_1 = 7 on the MCQ (#1), EXA_2 = 10 on the course test (#2), EXA_3 pending:
+    // (20×10 + 20×7) / 40 = 340 / 40 = 8.5
+    expect(obm.average.value).toBeCloseTo(8.5, 12);
+    expect(obm.notCounted).toEqual([]);
+    const meca = comp("S01.CN.MECA");
+    const mecaGrade = (await db.assessments.get(`${P}CN_PC_MECA_EXA_2`))!.grade;
+    expect(meca.average.value).toBe(mecaGrade); // alone, 45 % weight
     expect(meca.blocked).toBe("contradictory");
-    // No UE-level guarantee exists in the view (B1): only an indicative average.
-    for (const u of (await load()).ues) expect(Object.keys(u.average).sort()).toEqual(["complete", "value"]);
+    expect(meca.status).toBeNull();
+    for (const u of view.ues) expect(Object.keys(u.average).sort()).toEqual(["complete", "value"]); // no UE guarantee (B1)
+  });
+
+  it("a manual grade: confirmation deletes the simulation, cancelling never re-creates it nor deletes the grade (Q3)", async () => {
+    const db = fresh();
+    const m = await saveManual(db, { curriculum: null, semester: "S01", subjectId: "S01.PR.LM", label: "DM", coefficient: 20, status: "graded", grade: 13 });
+    await saveSimulation(db, "S01.PR.LM#1", 8);
+    const events = await db.gradeEvents.count();
+    expect(await confirmLink(db, m.id, "S01.PR.LM#1")).toEqual(["S01.PR.LM#1"]);
+    await cancelLinkDecision(db, m.id);
+    expect(await db.simulations.count()).toBe(0);
+    expect((await db.assessments.get(m.id))?.grade).toBe(13);
+    expect(await db.gradeEvents.count()).toBe(events);
+    // Rejecting keeps a simulation.
+    await saveSimulation(db, "S01.PR.LM#1", 8);
+    await rejectLink(db, m.id, "S01.PR.LM#1");
+    expect(await db.simulations.count()).toBe(1);
   });
 
   it("a manual grade counts only once the student attaches it", async () => {
@@ -253,14 +257,14 @@ describe("referential update on first load (Q2)", () => {
     // A simulation left on an evaluation that has an effective real grade (written directly).
     await db.simulations.bulkPut([
       { officialKey: "S01.CN.DP#1", grade: 3, createdAt: "t", updatedAt: "t", referentialVersion: "2026-12-01.0" },
-      { officialKey: "S01.CN.OBM#1", grade: 3, createdAt: "t", updatedAt: "t", referentialVersion: "2026-12-01.0" }, // proposed: kept
+      { officialKey: "S01.CN.OBM#1", grade: 3, createdAt: "t", updatedAt: "t", referentialVersion: "2026-12-01.0" }, // now filled by OBM_EXA_1 (deduced): deleted
       { officialKey: "S01.PR.LM#1", grade: 3, createdAt: "t", updatedAt: "t", referentialVersion: "2026-12-01.0" },
     ]);
     await db.linkDecisions.put({ assessmentId: `${P}CN_PC_OBM_EXA_2`, officialKey: "S01.CN.OBM#2", decision: "rejected", fingerprint: "stale", referentialVersion: "2026-12-01.0", at: "t" });
     const before = await snapshot(db);
     const decisions = await db.linkDecisions.toArray();
-    expect(await syncReferentials(db)).toEqual({ ok: true, changed: true, deletedSimulations: 1 });
-    expect((await db.simulations.toArray()).map((s) => s.officialKey).sort()).toEqual(["S01.CN.OBM#1", "S01.PR.LM#1"]);
+    expect(await syncReferentials(db)).toEqual({ ok: true, changed: true, deletedSimulations: 2 });
+    expect((await db.simulations.toArray()).map((s) => s.officialKey).sort()).toEqual(["S01.PR.LM#1"]);
     expect(await syncReferentials(db)).toEqual({ ok: true, changed: false, deletedSimulations: 0 });
     const after = await snapshot(db);
     expect({ ...after, meta: [] }).toEqual({ ...before, meta: [] });
@@ -288,7 +292,7 @@ describe("backups v3", () => {
     await confirmLink(db, `${P}CN_PC_OBM_EXA_1`, "S01.CN.OBM#1");
     const b = await exportBackup(db);
     expect(b.schemaVersion).toBe(3);
-    expect(b.referentialVersion).toBe(REFERENTIAL_S01_PC.version);
+    expect(b.referentialVersion).toBe(SERVED_VERSION);
     expect(b.simulations).toEqual([expect.objectContaining({ kind: "simulation", officialKey: "S01.CN.DP#2", grade: 14 })]);
     expect(b.assessments.some((a) => a.id.includes("#"))).toBe(false);
     const db2 = fresh();
@@ -381,10 +385,10 @@ describe("one row per evaluation in the view (synthetic export)", () => {
     const ecueOf = (id: string) => view.ues.flatMap((u) => u.ecues).find((e) => e.subject.id === id)!.comp!;
     const obm = ecueOf("S01.CN.OBM");
     expect(obm.evaluations.length + obm.unplaced.length).toBe(3);
-    expect(obm.evaluations.map((v) => v.pending?.assessmentId ?? v.assessmentId)).toEqual([`${P}CN_PC_OBM_EXA_1`, `${P}CN_PC_OBM_EXA_2`, `${P}CN_PC_OBM_EXA_3`]); // EXA_3: automatic, no grade yet
+    expect(obm.evaluations.map((v) => v.assessmentId)).toEqual([`${P}CN_PC_OBM_EXA_1`, `${P}CN_PC_OBM_EXA_2`, `${P}CN_PC_OBM_EXA_3`]); // deduced in sheet order; EXA_3 no grade yet
     const meca = ecueOf("S01.CN.MECA");
     expect(meca.evaluations.length + meca.unplaced.length).toBe(3);
-    expect(meca.evaluations[2]!.pending).toMatchObject({ assessmentId: `${P}CN_PC_MECA_EXA_2`, kind: "contradiction" });
+    expect(meca.evaluations[2]).toMatchObject({ assessmentId: `${P}CN_PC_MECA_EXA_2`, state: "R", pending: null }); // owner's match
     expect(await snapshot(db)).toEqual(before); // display only: nothing written
   });
 });
