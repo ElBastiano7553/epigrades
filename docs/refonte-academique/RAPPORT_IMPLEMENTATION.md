@@ -350,3 +350,68 @@ Contrôle dans le navigateur, sur une base synthétique séparée (port 4174) :
   Je n'ai donc appliqué aucune correspondance OBM à tes données. Si Examen 1 est le contrôle de cours, Examen 2 (20 %) serait le QCM : tu peux le confirmer toi-même avec le bouton « Non, c'est … ».
 - **MECA** : le placement de `EXA_2` sur le second examen se fait par le rang du code. Les deux examens de la fiche sont identiques (Examen, 45 %), donc ce choix ne change aucun calcul. La pondération 40 % / 45 % reste à confirmer par le référent pédagogique.
 - **NUM `EXA_1`** (10 %, code EXA alors que la fiche indique DMA) : toujours « À confirmer », inchangé.
+
+## 16. Correctif du 13/12/2026 : intitulés longs et rattrapages
+
+### Correspondances officielles retenues (vérifiées dans `PET.pdf` et `C.pdf`, page 1, colonne « Évaluations »)
+
+| ECUE | Fiche : code · intitulé · pondération | Texte sous l'intitulé | Ligne Auriga | Intitulé affiché |
+|---|---|---|---|---|
+| PET | FAF · Face à face d'évaluation · 20 % | « TP en condition d'exam » | `PR_PET_FAF` (20) | TP en condition d'exam |
+| PET | EXO · Exercices · 20 % | Paragraphe de 371 caractères (« La première section de chaque TP… ») | `PR_PET_EXO` (20) | **Exercices** |
+| PET | EXF · Examen final · 60 % | « Examen en salle machine d'évaluation de l'ensemble des AAVs de l'ECUE » | `PR_PET_EXF_1` (60) | **Examen final** |
+| PET | EXF · Examen final · 0 % | « Examen de rattrapage » | aucune | masqué |
+| C | EXA · Examen · 0 % | « Examen de rattrapage » | aucune | masqué |
+| C | EXO · Exercices · 20 % | même paragraphe de 371 caractères | — | **Exercices** |
+| C | EXF · Examen final · 60 % | « Examen en salle machine… » | — | **Examen final** |
+| C | EXA · Examen · 20 % | « TP en condition d'exam » | — | TP en condition d'exam |
+
+**Hypothèse non retenue.** Tu pensais que le long texte pouvait correspondre à « TP en condition d'examen ». Les fiches montrent que non : ce paragraphe est la description officielle de l'évaluation **Exercices** (EXO, 20 %), qui correspond à `PR_PET_EXO` (code et pondération identiques). « TP en condition d'exam » est une **autre** évaluation de 20 % : FAF dans PET, EXA dans C. Aucun rattachement n'a été modifié : il n'était pas erroné, seul l'intitulé affiché l'était.
+
+### Correction des intitulés
+
+Règle générale, appliquée à toutes les ECUE (`apps/web/src/features/officialLabels.ts`) :
+- l'intitulé principal d'une ligne est, dans l'ordre :
+  1. l'intitulé personnalisé ;
+  2. le texte de la fiche **s'il est un titre court** (40 caractères au plus, sans phrase) ;
+  3. sinon l'intitulé officiel (« Exercices », « Examen final »).
+- La description complète reste affichée dans la fenêtre de détails, inchangée.
+- Aucun intitulé n'a été inventé : seuls des textes de la fiche sont affichés.
+
+Sur les 49 évaluations du référentiel, seules 4 étaient concernées : EXO et EXF de PET et de C. Toutes les autres lignes gardent leur titre court actuel (par exemple « Contrôle de cours (30 min) »). Un test vérifie qu'aucune ligne n'affiche plus de 40 caractères.
+
+### Rattrapages
+
+- **Masqué** : une évaluation de rattrapage (0 %) n'apparaît plus dans « Mes notes » si aucune ligne réelle ne la représente.
+- **Affiché** dans deux cas :
+  - Auriga publie le rattrapage (rattaché par code et pondération 0) ;
+  - l'étudiant y rattache une note manuelle. Le rattrapage figure désormais dans la liste du rattachement manuel.
+- Le moteur garde l'évaluation, le calcul est inchangé et un rattrapage n'est jamais compté (D7). Aucune donnée n'est supprimée.
+
+Fichiers modifiés :
+- `packages/engine/src/official.ts` (`listedEvaluations`) et ses tests ;
+- `apps/web/src/features/officialLabels.ts` ;
+- `apps/web/src/components/OfficialGrades.tsx` ;
+- `apps/web/test/official.test.ts`.
+
+### Tests
+
+| Commande | Résultat |
+|---|---|
+| tests moteur | **209 réussis** (2 nouveaux) |
+| tests web | **67 réussis** (2 nouveaux) |
+| typecheck moteur et web | réussi |
+| lint web | 0 erreur, 0 avertissement |
+| build statique | réussi |
+
+Navigateur, sur une base synthétique séparée (port 4174) :
+- PET affiche « TP en condition d'exam », « Exercices », « Examen final » ;
+- le paragraphe complet est présent dans les détails ;
+- C affiche les mêmes intitulés courts ;
+- aucune ligne « rattrapage » sans donnée ;
+- après import d'un `PR_PET_EXF_2` synthétique à coefficient 0, la ligne « Examen de rattrapage » apparaît avec l'étiquette « Rattrapage », et la moyenne PET reste 10,4.
+
+### Incertitudes
+
+- Le seuil de « titre court » (40 caractères, pas de phrase) est une règle de présentation. Elle ne s'applique aujourd'hui qu'aux 4 textes ci-dessus et sera à revoir si une future fiche contient un titre plus long.
+- La règle de remplacement des rattrapages reste inconnue : à traiter quand un rattrapage aura lieu.

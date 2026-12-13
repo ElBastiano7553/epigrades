@@ -541,3 +541,12 @@ export function ecueTone(c: EcueComputation | null): "secured" | "unreachable" |
   if (!c || c.blocked !== null || c.status === null) return "neutral";
   return c.status;
 }
+
+/**
+ * Evaluations listed in "My grades" (owner, 2026-12-13): a retake (weight 0 %) is listed only
+ * once a real row stands for it (Auriga or manual). Display only: calculations are unchanged
+ * and a retake never counts (D7).
+ */
+export function listedEvaluations(c: EcueComputation): EvaluationView[] {
+  return c.evaluations.filter((v) => !v.evaluation.retake || v.assessmentId !== null || v.pending !== null);
+}

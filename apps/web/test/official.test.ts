@@ -20,7 +20,7 @@ import {
   syncReferentials,
 } from "@/storage/official";
 import { semesterOfficialView } from "@/features/official";
-import { officialEvalLabel } from "@/features/officialLabels";
+import { isShortTitle, officialEvalLabel } from "@/features/officialLabels";
 import { en, fr } from "@/i18n/messages";
 import { makeAuriga, syntheticExport, syntheticRows } from "../../../packages/engine/test/auriga-fixture";
 
@@ -386,5 +386,31 @@ describe("one row per evaluation in the view (synthetic export)", () => {
     expect(meca.evaluations.length + meca.unplaced.length).toBe(3);
     expect(meca.evaluations[2]!.pending).toMatchObject({ assessmentId: `${P}CN_PC_MECA_EXA_2`, kind: "contradiction" });
     expect(await snapshot(db)).toEqual(before); // display only: nothing written
+  });
+});
+
+// ------------------------------------------------------------------ short labels (2026-12-13)
+
+describe("row labels are short official titles, never a description", () => {
+  const tFr = (k: keyof typeof fr) => fr[k];
+  const ev = (key: string) => REFERENTIAL_S01_PC.ecues.flatMap((e) => e.evaluations).find((v) => v.key === key)!;
+  it("PET and C: the long 'Exercices' paragraph and the machine-room exam sentence stay in the details", () => {
+    for (const k of ["S01.PR.PET#2", "S01.PR.CB#2"]) {
+      expect(officialEvalLabel(ev(k), "fr", tFr)).toEqual({ main: "Exercices", kind: "", custom: false });
+      expect(ev(k).description.length).toBeGreaterThan(300); // kept, untouched
+    }
+    for (const k of ["S01.PR.PET#3", "S01.PR.CB#3"]) expect(officialEvalLabel(ev(k), "fr", tFr).main).toBe("Examen final");
+    // "TP en condition d'exam" is a short official title: FAF 20 % in PET, EXA 20 % in C.
+    expect(officialEvalLabel(ev("S01.PR.PET#1"), "fr", tFr)).toEqual({ main: "TP en condition d'exam", kind: "Face à face d'évaluation", custom: false });
+    expect(officialEvalLabel(ev("S01.PR.CB#4"), "fr", tFr)).toEqual({ main: "TP en condition d'exam", kind: "Examen", custom: false });
+  });
+  it("no row of any ECUE uses a description longer than a short title", () => {
+    for (const v of REFERENTIAL_S01_PC.ecues.flatMap((e) => e.evaluations)) {
+      const l = officialEvalLabel(v, "fr", tFr);
+      expect(l.main.length).toBeLessThanOrEqual(40);
+      expect(l.main === v.label || isShortTitle(v.description)).toBe(true);
+    }
+    expect(isShortTitle("Contrôle de cours (30 min)")).toBe(true);
+    expect(isShortTitle("Examen en salle machine d'évaluation de l'ensemble des AAVs de l'ECUE")).toBe(false);
   });
 });

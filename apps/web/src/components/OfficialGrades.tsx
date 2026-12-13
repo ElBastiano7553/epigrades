@@ -7,6 +7,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   computeEcue,
+  listedEvaluations,
   requiredFor,
   type EcueComputation,
   type EvaluationView,
@@ -111,7 +112,7 @@ export function EcueSection({ e, data, view, open }: { e: EcueView; data: Offici
       <EcueStatusLines e={e} />
       <Card>
         <ul className="divide-y divide-line">
-          {c.evaluations.map((v) => {
+          {listedEvaluations(c).map((v) => {
             const a = v.assessmentId ? data.assessments.find((x) => x.id === v.assessmentId) : undefined;
             const label = officialEvalLabel(v.evaluation, locale, t, a ? data.custom[a.id] : null);
             return (
@@ -463,7 +464,7 @@ function AssessmentDetails({ a, view, data, onEdit, onClose }: { a: StoredAssess
   const target = link?.officialKey ? e?.comp?.evaluations.find((x) => x.evaluation.key === link.officialKey) : undefined;
   // A manual entry can be attached by the student to a still-unknown evaluation of its ECUE.
   const candidates = link?.kind === "manual" && !link.effective && e?.comp && e.official?.reliability === "documented"
-    ? e.comp.evaluations.filter((x) => x.state === "U" || x.state === "S")
+    ? e.comp.evaluations.filter((x) => x.state === "U" || x.state === "S" || (x.excluded === "retake" && x.assessmentId === null))
     : [];
   const [choice, setChoice] = useState("");
   const selectId = useId();

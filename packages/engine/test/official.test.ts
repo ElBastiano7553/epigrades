@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeEcue,
   ecueTone,
+  listedEvaluations,
   evaluationFingerprint,
   findOfficialEvaluation,
   indicativeUEAverage,
@@ -419,5 +420,31 @@ describe("dashboard colour (ecueTone)", () => {
     // 0.6 + 14 = 14.6 → reachable; a simulated 0 would make it unreachable, a simulated 20 secured: ignored.
     expect(ecueTone(compute(caml, rows, { "S01.PR.CAML#2": 0 }))).toBe("neutral");
     expect(ecueTone(compute(caml, [graded("PR_CAML_EXA", 20, 30)], { "S01.PR.CAML#2": 20 }))).toBe("neutral");
+  });
+});
+
+describe("retakes listed only when a real row exists (2026-12-13)", () => {
+  const pet = ecue("S01.PR.PET");
+  const keys = (c: ReturnType<typeof compute>) => listedEvaluations(c).map((v) => v.evaluation.key);
+  it("no retake row without data; shown once Auriga has one; calculations unchanged", () => {
+    const rows = [graded("PR_PET_FAF", 16, 20), graded("PR_PET_EXO", 12, 20), graded("PR_PET_EXF_1", 8, 60)];
+    const c = compute(pet, rows);
+    expect(c.evaluations).toHaveLength(4); // still in the engine
+    expect(keys(c)).toEqual(["S01.PR.PET#1", "S01.PR.PET#2", "S01.PR.PET#3"]);
+    // A retake published by Auriga (EXF, coefficient 0) is listed, and still never counted (D7).
+    const withRetake = compute(pet, [...rows, graded("PR_PET_EXF_2", 15, 0)]);
+    expect(keys(withRetake)).toEqual(["S01.PR.PET#1", "S01.PR.PET#2", "S01.PR.PET#3", "S01.PR.PET#4"]);
+    expect(withRetake.evaluations[3]).toMatchObject({ state: "X", excluded: "retake", grade: 15 });
+    // (20×16 + 20×12 + 60×8) / 100 = 1040 / 100 = 10.4, with or without the retake
+    expect(c.average.value).toBeCloseTo(10.4, 12);
+    expect(withRetake.average.value).toBeCloseTo(10.4, 12);
+    expect(withRetake.status).toBe(c.status);
+  });
+  it("a manual grade attached by the student to the retake is listed", () => {
+    const m: RealAssessment = { id: "manual:r", subjectId: "S01.PR.PET", coefficient: null, status: "graded", grade: 14 };
+    const d: LinkDecision = { assessmentId: m.id, officialKey: "S01.PR.PET#4", decision: "confirmed", fingerprint: evaluationFingerprint(pet.evaluations[3]!), referentialVersion: REF.version, at: "" };
+    const c = compute(pet, [m], {}, [d]);
+    expect(keys(c)).toContain("S01.PR.PET#4");
+    expect(c.average.value).toBeNull(); // the retake never counts
   });
 });
