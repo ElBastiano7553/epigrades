@@ -337,7 +337,7 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
         <GoalText c={c} v={v} e={e} data={data} links={view.links} />
       </Block>
 
-      {(v.state === "U" || v.state === "S") && c.blocked === null && (ev.weightPct ?? 0) > 0 && (
+      {(v.state === "U" || v.state === "S") && (c.blocked === null || c.blocked === "contradictory") && (ev.weightPct ?? 0) > 0 && (
         <Block title={t("dlg.simulate")} testId="simulate-block">
           <SimulationForm officialKey={ev.key} current={v.simulated} />
           {c.simulatedAverage !== null && <p data-testid="with-simulations" className="mt-2 text-[13px] text-ink-2">{t("sim.withSims", { x: formatGrade(c.simulatedAverage, locale) })}</p>}

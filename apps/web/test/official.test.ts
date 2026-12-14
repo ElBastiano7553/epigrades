@@ -127,13 +127,12 @@ describe("simulations", () => {
     expect(await snapshot(db)).toEqual(before);
   });
 
-  it("are refused on a real result, a retake, unknown weights, MECA, CDSF or out of range", async () => {
+  it("are refused on a real result, a retake, unknown weights, CDSF or out of range", async () => {
     const db = fresh();
     await importText(db, syntheticExport);
     await expect(saveSimulation(db, "S01.CN.DP#1", 10)).rejects.toThrow(RangeError); // real 15
     await expect(saveSimulation(db, "S01.PR.PET#4", 10)).rejects.toThrow(RangeError); // retake 0 %
     await expect(saveSimulation(db, "S01.AG.IAG#1", 10)).rejects.toThrow(RangeError);
-    await expect(saveSimulation(db, "S01.CN.MECA#2", 10)).rejects.toThrow(RangeError);
     await expect(saveSimulation(db, "S01.CDSF.PIL#1", 10)).rejects.toThrow(RangeError);
     await expect(saveSimulation(db, "S01.CN.DP#2", 21)).rejects.toThrow(RangeError);
     await expect(saveSimulation(db, "S01.XX#1", 10)).rejects.toThrow(RangeError);
@@ -433,5 +432,19 @@ describe("simulated grades in the view (owner, 2026-12-13)", () => {
     expect(lmOf(v).comp!.average.value).toBeNull(); // real-only average unchanged
     expect(v.ues.find((u) => u.ecues.some((e) => e.subject.id === "S01.PR.LM"))!.average.simulated).toBe(true);
     expect(await snapshot(db)).toEqual(before);
+  });
+});
+
+describe("MECA can be simulated (owner, 2026-12-14)", () => {
+  it("sheet weights prevail: the simulation counts in the shown average; still no guarantee", async () => {
+    const db = fresh();
+    await importText(db, syntheticExport); // MECA_EXA_2 = 3, deduced on MECA#3 (45 %)
+    await saveSimulation(db, "S01.CN.MECA#1", 15);
+    const meca = semesterOfficialView({ assessments: await db.assessments.toArray(), decisions: [], simulations: { "S01.CN.MECA#1": 15 }, raw: {} }, "S01")!
+      .ues.flatMap((u) => u.ecues).find((e) => e.subject.id === "S01.CN.MECA")!;
+    // (45×15 + 45×3) / 90 = 810 / 90 = 9
+    expect(meca).toMatchObject({ value: 9, simulated: true });
+    expect(meca.comp!.blocked).toBe("contradictory");
+    expect(meca.comp!.status).toBeNull();
   });
 });

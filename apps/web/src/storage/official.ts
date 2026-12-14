@@ -88,7 +88,10 @@ export async function saveSimulation(db: EpiGradesDB, officialKey: string, grade
   const target = referentialOf(officialKey);
   if (!target) throw new RangeError("Unknown evaluation");
   const { ref, found } = target;
-  if (found.ecue.reliability !== "documented" || found.evaluation.weightPct === null || found.evaluation.weightPct <= 0) {
+  // MECA ("contradictory": Auriga 40 % vs sheet 45 %) can be simulated since 2026-12-14 (owner):
+  // the sheet weights are all known and prevail (D3). It still gets no required grade nor guarantee.
+  const simulable = found.ecue.reliability === "documented" || found.ecue.reliability === "contradictory";
+  if (!simulable || found.evaluation.weightPct === null || found.evaluation.weightPct <= 0) {
     throw new RangeError("This evaluation cannot be simulated");
   }
   await db.transaction("rw", reconcileTables(db), async () => {
