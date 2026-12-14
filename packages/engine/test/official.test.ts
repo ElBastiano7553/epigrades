@@ -522,3 +522,21 @@ describe("display order of an ECUE's evaluations (owner, 2026-12-13)", () => {
     expect(keys("S01.PR.PET", [graded("PR_PET_EXF_2", 15, 0)])).toEqual(["S01.PR.PET#1", "S01.PR.PET#2", "S01.PR.PET#3", "S01.PR.PET#4"]);
   });
 });
+
+describe("simulations count in the shown average, tagged (owner, 2026-12-13)", () => {
+  it("simulatedAverage counts R and S like an import; the real average, guarantee and colour stay real-only", () => {
+    const pet = ecue("S01.PR.PET");
+    const as = [graded("PR_PET_FAF", 12, 20)];
+    const links = resolveLinks(as, [], REF);
+    const none = computeEcue(pet, { assessments: as, links, simulations: {} });
+    expect(none.simulatedAverage).toBeNull(); // no simulation: nothing simulated to show
+    const c = computeEcue(pet, { assessments: as, links, simulations: { "S01.PR.PET#2": 16 } });
+    // (20×12 + 20×16) / 40 = 560 / 40 = 14
+    expect(c.simulatedAverage).toBe(14);
+    expect(c.average.value).toBe(12); // real grades only, unchanged
+    expect(c.status).toBe(none.status);
+    expect(ecueTone(c)).toBe(ecueTone(none));
+    // With the final exam simulated too: (240 + 320 + 60×9) / 100 = 11
+    expect(computeEcue(pet, { assessments: as, links, simulations: { "S01.PR.PET#2": 16, "S01.PR.PET#3": 9 } }).simulatedAverage).toBe(11);
+  });
+});

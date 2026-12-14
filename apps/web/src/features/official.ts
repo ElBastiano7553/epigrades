@@ -27,8 +27,10 @@ export interface EcueView {
   official: OfficialEcue | null;
   /** Strict computation (S1 PC only). */
   comp: EcueComputation | null;
-  /** Indicative ECUE value shown on the dashboard (provisional average). */
+  /** Indicative ECUE value shown (provisional average, simulations included when there are some). */
   value: number | null;
+  /** True when `value` includes simulated grades: always shown with the "simulated" tag. */
+  simulated: boolean;
   /** Stored assessments grouped under this ECUE (counted or not). */
   assessments: StoredAssessment[];
 }
@@ -36,8 +38,8 @@ export interface EcueView {
 export interface UEView {
   ue: CurriculumUE;
   ecues: EcueView[];
-  /** Indicative only (B1): never a guarantee. */
-  average: { value: number | null; complete: boolean };
+  /** Indicative only (B1): never a guarantee. `simulated`: includes a simulated ECUE value. */
+  average: { value: number | null; complete: boolean; simulated: boolean };
 }
 
 export interface SemesterOfficialView {
@@ -90,13 +92,14 @@ export function semesterOfficialView(data: OfficialData, semester: string): Seme
       const assessments = grouped.get(subject.id) ?? [];
       if (official) {
         const comp = computeEcue(official, { assessments: real, links, simulations: data.simulations });
-        return { subject, official, comp, value: comp.average.value, assessments };
+        const simulated = comp.simulatedAverage !== null;
+        return { subject, official, comp, value: simulated ? comp.simulatedAverage : comp.average.value, simulated, assessments };
       }
       // No referential (S2): indicative value from the Auriga coefficients, as before.
       const r = computeSubject(subject, assessments.map(toEngine));
-      return { subject, official: null, comp: null, value: r.value, assessments };
+      return { subject, official: null, comp: null, value: r.value, simulated: false, assessments };
     });
-    const average = indicativeUEAverage(ecues.map((e) => ({ coefficient: e.subject.coefficient.value, average: e.value })));
+    const average = { ...indicativeUEAverage(ecues.map((e) => ({ coefficient: e.subject.coefficient.value, average: e.value }))), simulated: ecues.some((e) => e.simulated) };
     return { ue, ecues, average };
   });
 

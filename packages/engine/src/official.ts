@@ -395,6 +395,12 @@ export interface EcueComputation {
   status: "secured" | "unreachable" | null;
   /** Average including the student's simulations: only when every evaluation is R or S. */
   withSimulations: number | null;
+  /**
+   * Average with the simulations counted like real grades (owner, 2026-12-13): Σ p·n over R and S
+   * / Σ p. Only when at least one simulation counts; always shown tagged "simulated". Never used
+   * for a guarantee nor for the dashboard colour, which stay on real grades only.
+   */
+  simulatedAverage: number | null;
   /** Evaluations still to come: state U and no Auriga row standing for them. */
   remaining: number;
 }
@@ -467,16 +473,25 @@ export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputat
 
   // Provisional average: real effective grades with a known positive weight.
   let average: EcueComputation["average"];
+  let simulatedAverage: number | null = null;
   if (ecue.reliability === "incomplete") average = { value: null, final: false, reason: "unknown_weights" };
   else if (ecue.reliability === "information_only") average = { value: null, final: false, reason: "information_only" };
   else {
     let num = 0;
     let den = 0;
+    let sNum = 0;
+    let sDen = 0;
+    let sims = 0;
     for (const v of evaluations) {
-      if (v.state !== "R" || v.evaluation.weightPct === null || v.evaluation.weightPct <= 0) continue;
-      num += v.evaluation.weightPct * v.grade!;
+      if ((v.state !== "R" && v.state !== "S") || v.evaluation.weightPct === null || v.evaluation.weightPct <= 0) continue;
+      const g = v.state === "R" ? v.grade! : v.simulated!;
+      sNum += v.evaluation.weightPct * g;
+      sDen += v.evaluation.weightPct;
+      if (v.state === "S") { sims++; continue; }
+      num += v.evaluation.weightPct * g;
       den += v.evaluation.weightPct;
     }
+    if (sims > 0 && sDen > 0) simulatedAverage = sNum / sDen;
     const final = blocked === null && evaluations.every((v) => v.state === "R" || v.excluded === "retake");
     average = { value: den > 0 ? num / den : null, final, reason: null };
   }
@@ -514,6 +529,7 @@ export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputat
     bounds,
     status,
     withSimulations,
+    simulatedAverage,
     // "To come": still without any Auriga row (a waiting proposal already has its grade).
     remaining: evaluations.filter((v) => v.state === "U" && v.pending === null).length,
   };

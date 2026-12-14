@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { displayLabel, fullLabel } from "@/features/assessmentLabel";
 import { LabelTag } from "@/components/LabelTag";
+import { StateTag } from "@/components/OfficialGrades";
 
 /*
  * Dashboard (design V2 §5.1): indicative UE averages only. Guarantees exist per
@@ -128,6 +129,7 @@ function UECard({ u }: { u: UEView }) {
           </div>
           <div className="shrink-0 text-right">
             <p className={`num text-2xl font-semibold leading-tight tracking-tight ${gradeTone(average.value)}`}>{formatGrade(average.value, locale)}</p>
+            {average.simulated && average.value !== null && <p data-testid="ue-simulated"><StateTag tag="simulated" /></p>}
             <p className="text-xs text-muted">{t("dash.ue.indicative")}{average.value !== null && !average.complete ? ` · ${t("dash.incomplete")}` : ""}</p>
           </div>
         </div>
@@ -159,6 +161,7 @@ function EcueLine({ e }: { e: EcueView }) {
       {/* Colour only (owner, 2026-12-13): green = 10/20 secured, red = unreachable, white otherwise. Decided by the engine. */}
       <p data-ecue-tone={tone} className={`num shrink-0 text-[15px] font-semibold ${TONE[tone]}`}>
         {e.value === null ? <span className="font-normal text-muted">{t("common.none")}</span> : formatGrade(e.value, locale)}
+        {e.simulated && e.value !== null && <>{" "}<StateTag tag="simulated" /></>}
       </p>
     </li>
   );

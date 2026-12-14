@@ -215,7 +215,7 @@ describe("owner's rule (follow the sheet, then deduce) and decisions", () => {
     expect(meca.average.value).toBe(mecaGrade); // alone, 45 % weight
     expect(meca.blocked).toBe("contradictory");
     expect(meca.status).toBeNull();
-    for (const u of view.ues) expect(Object.keys(u.average).sort()).toEqual(["complete", "value"]); // no UE guarantee (B1)
+    for (const u of view.ues) expect(Object.keys(u.average).sort()).toEqual(["complete", "simulated", "value"]); // no UE guarantee (B1); "simulated" is a display flag
   });
 
   it("a manual grade: confirmation deletes the simulation, cancelling never re-creates it nor deletes the grade (Q3)", async () => {
@@ -416,5 +416,22 @@ describe("row labels are short official titles, never a description", () => {
     }
     expect(isShortTitle("Contrôle de cours (30 min)")).toBe(true);
     expect(isShortTitle("Examen en salle machine d'évaluation de l'ensemble des AAVs de l'ECUE")).toBe(false);
+  });
+});
+
+describe("simulated grades in the view (owner, 2026-12-13)", () => {
+  it("the ECUE and UE values include simulations and are flagged; stored grades untouched", async () => {
+    const db = fresh();
+    await importText(db, syntheticExport);
+    const before = await snapshot(db);
+    const load = async (sims: Record<string, number>) => semesterOfficialView({ assessments: await db.assessments.toArray(), decisions: [], simulations: sims, raw: {} }, "S01")!;
+    const lmOf = (v: Awaited<ReturnType<typeof load>>) => v.ues.flatMap((u) => u.ecues).find((e) => e.subject.id === "S01.PR.LM")!;
+    const plain = lmOf(await load({}));
+    expect(plain).toMatchObject({ value: null, simulated: false });
+    const v = await load({ "S01.PR.LM#1": 12 });
+    expect(lmOf(v)).toMatchObject({ value: 12, simulated: true });
+    expect(lmOf(v).comp!.average.value).toBeNull(); // real-only average unchanged
+    expect(v.ues.find((u) => u.ecues.some((e) => e.subject.id === "S01.PR.LM"))!.average.simulated).toBe(true);
+    expect(await snapshot(db)).toEqual(before);
   });
 });

@@ -87,6 +87,17 @@ export function AverageLabel({ c }: { c: EcueComputation }) {
   const { t, locale } = useI18n();
   if (c.average.reason === "unknown_weights") return <span className="text-[13px] text-muted">{t("ecue.avg.unknownWeights")}</span>;
   if (c.average.reason === "information_only") return null;
+  if (c.simulatedAverage !== null) {
+    // Simulations count like real grades in the shown average, always tagged (owner, 2026-12-13).
+    return (
+      <span className="text-[13px] text-muted">
+        {t("ecue.avg.simulated")}{" "}
+        <span data-testid="ecue-average" data-simulated="true" className={`num ml-1 text-[15px] font-semibold ${gradeTone(c.simulatedAverage)}`}>{formatGrade(c.simulatedAverage, locale)}</span>{" "}
+        <StateTag tag="simulated" />
+        {c.average.value !== null && <span data-testid="ecue-average-real" className="ml-1.5 whitespace-nowrap">· {t("ecue.avg.realOnly", { x: formatGrade(c.average.value, locale) })}</span>}
+      </span>
+    );
+  }
   if (c.average.value === null) return <span className="text-[13px] text-muted">{t("ecue.avg.none")}</span>;
   return (
     <span className="text-[13px] text-muted">
@@ -329,7 +340,7 @@ function OfficialDetails({ e, v, a, view, data, onEdit, onClose }: {
       {(v.state === "U" || v.state === "S") && c.blocked === null && (ev.weightPct ?? 0) > 0 && (
         <Block title={t("dlg.simulate")} testId="simulate-block">
           <SimulationForm officialKey={ev.key} current={v.simulated} />
-          {c.withSimulations !== null && <p data-testid="with-simulations" className="mt-2 text-[13px] text-ink-2">{t("sim.withSims", { x: formatGrade(c.withSimulations, locale) })}</p>}
+          {c.simulatedAverage !== null && <p data-testid="with-simulations" className="mt-2 text-[13px] text-ink-2">{t("sim.withSims", { x: formatGrade(c.simulatedAverage, locale) })}</p>}
         </Block>
       )}
       <p className="text-xs leading-relaxed text-muted">{t("req.method")}</p>
