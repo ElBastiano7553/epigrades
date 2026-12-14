@@ -48,4 +48,13 @@ Phase A, 2026-12-13. Chaque décision a une recommandation. Tant qu'elle n'est p
 
 Source : déclaration du propriétaire (pas de document écrit). Elle remplace le « effet non documenté » de D8.
 
-**Non implémenté pour l'instant** : en attente d'une précision. La note comparée au seuil est-elle la moyenne finale de l'ECUE, ou chaque évaluation prise une par une ?
+**Précision de Romain (14/12/2026) : option A**, c'est la moyenne finale de l'ECUE qui est comparée au seuil, jamais une évaluation seule.
+
+**Implémenté (14/12/2026)** : champ `threshold` de `computeEcue`, sur les notes réelles seulement (comme la garantie 10/20) :
+- « déjà atteinte » si la moyenne minimale (évaluations restantes à 0) atteint le seuil ;
+- « sous la note seuil » si toutes les évaluations sont notées et la moyenne est sous le seuil : matière non validée, rattrapage obligatoire ;
+- « plus atteignable » si même 20/20 partout ailleurs ne suffit pas ;
+- « pas encore assurée » sinon ;
+- les simulations ne changent jamais ce statut ; elles ajoutent seulement un avertissement si la moyenne simulée complète reste sous le seuil.
+
+Pas de statut pour une ECUE bloquée (MECA, IAG, CDSF, valeur non numérique) : on affiche « non vérifiable ». **Non décidé** : l'effet d'une ECUE sous le seuil sur la validation de l'UE ; le résultat d'UE n'est pas modifié.

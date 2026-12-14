@@ -30,7 +30,7 @@ Source of truth for academic logic in EpiGrades. Reusable for future semesters.
 
 ## Known facts (2026-11-27)
 - ECTS total 30 per configuration. UE weights in the semester: undocumented → no official semester average.
-- "Note seuil": meaning undocumented → displayed only.
+- "Note seuil": compared with the ECUE final average (owner, 2026-12-14); below it the subject is not validated and the retake is mandatory. Real grades only; no effect on the UE result.
 - UE average by ECUE coefficients: standard reading, status assumption → UE calculator flagged unreliable (`isReliable`).
 - Empty CSV grade = not available (confirmed). Auriga coefs weight assessments inside an ECUE.
 

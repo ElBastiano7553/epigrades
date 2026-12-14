@@ -403,6 +403,16 @@ export interface EcueComputation {
   simulatedAverage: number | null;
   /** Evaluations still to come: state U and no Auriga row standing for them. */
   remaining: number;
+  /**
+   * Note seuil of the ECUE (owner, 2026-12-14, option A): compared with the ECUE final average.
+   * Below it, the subject is not validated and the retake is mandatory. Real grades only, like
+   * the 10/20 guarantee; null when the sheet gives no threshold (or 0) or the ECUE is blocked.
+   * "below": every evaluation graded and average < threshold; "unreachable": not every grade is
+   * known but even 20/20 everywhere left stays below; "secured": the real grades already reach it
+   * whatever comes next; "open" otherwise. `simulatedBelow`: with the student's simulations the
+   * average would be complete and below the threshold (hypothesis only, never a status).
+   */
+  threshold: { value: number; status: "secured" | "open" | "below" | "unreachable"; simulatedBelow: boolean } | null;
 }
 
 export interface EcueInputs {
@@ -518,6 +528,14 @@ export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputat
     if (complete && evaluations.some((v) => v.state === "S")) withSimulations = all;
   }
 
+  let threshold: EcueComputation["threshold"] = null;
+  const th = ecue.threshold?.value ?? null;
+  if (bounds && th !== null && th > 0) {
+    const allGraded = evaluations.every((v) => v.state === "R" || v.excluded === "retake");
+    const tStatus = bounds.min >= th - EPS ? "secured" : bounds.max < th - EPS ? (allGraded ? "below" : "unreachable") : "open";
+    threshold = { value: th, status: tStatus, simulatedBelow: withSimulations !== null && withSimulations < th - EPS };
+  }
+
   return {
     subjectId: ecue.subjectId,
     reliability: ecue.reliability,
@@ -532,6 +550,7 @@ export function computeEcue(ecue: OfficialEcue, input: EcueInputs): EcueComputat
     simulatedAverage,
     // "To come": still without any Auriga row (a waiting proposal already has its grade).
     remaining: evaluations.filter((v) => v.state === "U" && v.pending === null).length,
+    threshold,
   };
 }
 

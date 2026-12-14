@@ -540,3 +540,60 @@ describe("simulations count in the shown average, tagged (owner, 2026-12-13)", (
     expect(computeEcue(pet, { assessments: as, links, simulations: { "S01.PR.PET#2": 16, "S01.PR.PET#3": 9 } }).simulatedAverage).toBe(11);
   });
 });
+
+describe("note seuil on the ECUE final average (owner, 2026-12-14, option A)", () => {
+  // Synthetic sheet 30 / 30 / 40 % with an invented threshold of 5/20 (S2-like values).
+  const th: OfficialEcue = {
+    subjectId: "S01.T.TH", officialCode: `${P}T_TH`, officialTitle: "Seuil", document: null, threshold: { value: 5, meaning: "undocumented" }, reliability: "documented",
+    evaluations: [30, 30, 40].map((w, i) => ({ key: `S01.T.TH#${i + 1}`, rank: i + 1, code: `E${i + 1}`, label: `E${i + 1}`, description: "", weightPct: w, retake: false, source: { document: "x", page: 1 } })),
+  };
+  const thRef: Referential = { ...REF, ecues: [th] };
+  const run = (rows: RealAssessment[], sims: Record<string, number> = {}) => compute(th, rows, sims, [], thRef);
+
+  it("below: every grade known and the final average under the threshold", () => {
+    // 0.3×4 + 0.3×6 + 0.4×4 = 1.2 + 1.8 + 1.6 = 4.6 < 5
+    const c = run([graded("T_TH_E1", 4, 30), graded("T_TH_E2", 6, 30), graded("T_TH_E3", 4, 40)]);
+    expect(c.average.value).toBeCloseTo(4.6, 12);
+    expect(c.threshold).toEqual({ value: 5, status: "below", simulatedBelow: false });
+  });
+
+  it("a single low grade is not a failure when the average reaches the threshold", () => {
+    // 0.3×0 + 0.3×8 + 0.4×7 = 2.4 + 2.8 = 5.2 ≥ 5
+    const c = run([graded("T_TH_E1", 0, 30), graded("T_TH_E2", 8, 30), graded("T_TH_E3", 7, 40)]);
+    expect(c.threshold!.status).toBe("secured");
+  });
+
+  it("secured, open and unreachable before the last grade", () => {
+    // min = 0.3×20 = 6 ≥ 5 → secured
+    expect(run([graded("T_TH_E1", 20, 30)]).threshold!.status).toBe("secured");
+    // min = 0.3×2 = 0.6, max = 0.6 + 0.7×20 = 14.6 → open
+    expect(run([graded("T_TH_E1", 2, 30)]).threshold!.status).toBe("open");
+    // min = 0, max = 0.3×0 + 0.3×0 + 0.4×20 = 8 ≥ 5 → still open with one exam left
+    expect(run([graded("T_TH_E1", 0, 30), graded("T_TH_E2", 0, 30)]).threshold!.status).toBe("open");
+  });
+
+  it("simulations never change the status; they only flag a hypothesis below the threshold", () => {
+    const rows = [graded("T_TH_E1", 2, 30)];
+    const c = run(rows, { "S01.T.TH#2": 3, "S01.T.TH#3": 4 }); // 0.6 + 0.9 + 1.6 = 3.1 < 5
+    expect(c.threshold).toEqual({ value: 5, status: "open", simulatedBelow: true });
+    expect(run(rows, { "S01.T.TH#2": 3 }).threshold!.simulatedBelow).toBe(false); // incomplete hypothesis
+  });
+
+  it("no status without a threshold, with a threshold of 0, or for a blocked ECUE (MECA)", () => {
+    expect(compute(ex0(), [graded("T_EX_E1", 1, 30)], {}, [], { ...REF, ecues: [ex0()] }).threshold).toBeNull();
+    const zero = { ...th, threshold: { value: 0, meaning: "undocumented" as const } };
+    expect(compute(zero, [graded("T_TH_E1", 1, 30)], {}, [], { ...REF, ecues: [zero] }).threshold).toBeNull();
+    const meca = ecue("S01.CN.MECA");
+    expect(compute(meca, []).threshold).toBeNull();
+  });
+
+  function ex0(): OfficialEcue {
+    return { ...th, subjectId: "S01.T.EX", officialCode: `${P}T_EX`, threshold: null, evaluations: th.evaluations.map((e) => ({ ...e, key: e.key.replace("TH", "EX") })) };
+  }
+
+  it("S1 PC sheets: threshold 1/20 is now evaluated on documented ECUE", () => {
+    const pet = ecue("S01.PR.PET");
+    expect(pet.threshold?.value).toBe(1);
+    expect(compute(pet, [graded("PR_PET_FAF", 12, 20)]).threshold!.status).toBe("secured"); // 0.2×12 = 2.4 ≥ 1
+  });
+});

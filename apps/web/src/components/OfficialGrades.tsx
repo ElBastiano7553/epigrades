@@ -78,7 +78,17 @@ export function EcueStatusLines({ e, compact = false }: { e: EcueView; compact?:
   if (c.notCounted.length > 0 && c.average.value !== null && !compact) {
     lines.push(<span key="n">{t("ecue.notCounted", { list: c.notCounted.map((id) => id.split("_").slice(5).join("_") || id).join(", ") })}</span>);
   }
-  if (e.official?.threshold && !compact) lines.push(<span key="th">{t("ecue.threshold", { n: formatGrade(e.official.threshold.value, locale) })}</span>);
+  // Note seuil (owner, 2026-12-14): compared with the ECUE final average, real grades only.
+  const th = c.threshold;
+  if (th) {
+    const n = formatGrade(th.value, locale);
+    if (th.status === "below" || th.status === "unreachable")
+      lines.push(<span key="th" data-threshold={th.status} className="font-medium text-bad">{t(`ecue.threshold.${th.status}`, { n })}</span>);
+    else if (!compact) lines.push(<span key="th" data-threshold={th.status}>{t(`ecue.threshold.${th.status}`, { n })}</span>);
+    if (th.simulatedBelow && th.status !== "below" && th.status !== "unreachable")
+      lines.push(<span key="ths" data-threshold-simulated="below" className="text-bad">{t("ecue.threshold.simulatedBelow", { n })} <StateTag tag="simulated" /></span>);
+  } else if (e.official?.threshold && e.official.threshold.value > 0 && !compact)
+    lines.push(<span key="th">{t("ecue.threshold.unavailable", { n: formatGrade(e.official.threshold.value, locale) })}</span>);
   if (lines.length === 0) return null;
   return <p className="mb-2 space-y-0.5 px-1 text-[13px] leading-snug text-muted md:text-xs">{lines.map((l, i) => <span key={i} className="block">{l}</span>)}</p>;
 }
